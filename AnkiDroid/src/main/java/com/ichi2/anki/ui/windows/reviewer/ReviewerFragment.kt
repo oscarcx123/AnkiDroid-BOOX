@@ -680,6 +680,19 @@ class ReviewerFragment :
 
     override fun onCreateWebChromeClient(): CardViewerWebChromeClient = ReviewerWebChromeClient()
 
+    override fun evaluateCardScript(script: String) {
+        val ink = whiteboardFragment?.booxInk
+        if (ink == null || !ink.stylusOnly || !(script.startsWith("_showQuestion(") || script.startsWith("_showAnswer("))) {
+            super.evaluateCardScript(script)
+            return
+        }
+        ink.pauseForCard()
+        val epoch = ink.refreshEpoch
+        webViewLayout.evaluateForVisualUpdate(script) {
+            if (ink.refreshEpoch == epoch) ink.cardReady(it)
+        }
+    }
+
     private val booxRefresh = BooxRefresh()
 
     private inner class ReviewerWebViewClient(

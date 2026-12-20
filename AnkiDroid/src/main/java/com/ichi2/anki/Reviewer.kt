@@ -1551,6 +1551,7 @@ open class Reviewer :
     }
 
     override fun fillFlashcard() {
+        whiteboard?.boox?.pauseForCard()
         super.fillFlashcard()
         if (!isDisplayingAnswer && showWhiteboard && whiteboard != null) {
             whiteboard!!.clear()
@@ -1562,6 +1563,7 @@ open class Reviewer :
     override fun onPageFinished(view: WebView) {
         super.onPageFinished(view)
         booxRefresh.onRendered(view, displayAnswer)
+        whiteboard?.boox?.cardReady(view)
         onFlagChanged()
         onMarkChanged()
         if (!displayAnswer) {

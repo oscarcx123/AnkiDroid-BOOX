@@ -623,7 +623,7 @@ class Whiteboard(
         }
     }
 
-    private val boox =
+    internal val boox =
         BooxInk(this, { if (reviewerEraserModeIsToggledOn || colorPalette.isShown) null else paint }) { stroke ->
             val action = DrawPath(stroke, Paint(paint))
             action.apply(canvas)

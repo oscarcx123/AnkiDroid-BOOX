@@ -52,7 +52,7 @@ class WhiteboardView : View {
         Paint(currentPaint).apply {
             color = context.getColor(R.color.whiteboard_eraser)
         }
-    private val boox =
+    internal val boox =
         BooxInk(this, { if (isEraserActive) null else currentPaint }, R.id.whiteboard_toolbar) {
             onNewPath?.invoke(it)
         }

@@ -8,6 +8,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
+import android.webkit.WebView
 import android.widget.Toast
 import com.ichi2.anki.common.preferences.sharedPrefs
 import com.onyx.android.sdk.data.note.TouchPoint
@@ -29,6 +30,7 @@ internal class BooxInk(
             if (field == value) return
             field = value
             if (!value) {
+                refreshWindow.cancel()
                 stop()
                 announced = false
             }
@@ -36,6 +38,7 @@ internal class BooxInk(
         }
 
     private var helper: TouchHelper? = null
+    private val refreshWindow = BooxRefreshWindow(view)
     private var failed = false
 
     @Volatile private var generation = 0
@@ -65,6 +68,7 @@ internal class BooxInk(
     }
 
     override fun onViewDetachedFromWindow(v: View) {
+        refreshWindow.cancel()
         overlay = null
         v.viewTreeObserver.removeOnPreDrawListener(this)
         v.viewTreeObserver.removeOnWindowFocusChangeListener(this)
@@ -76,7 +80,7 @@ internal class BooxInk(
     }
 
     override fun onPreDraw(): Boolean {
-        if (!stylusOnly || failed) return true
+        if (!stylusOnly || failed || refreshWindow.pending) return true
         val paint = brush()
         if (!view.isShown || !view.hasWindowFocus() || view.windowVisibility != View.VISIBLE ||
             paint == null || paint.strokeWidth <= 0 || !view.getLocalVisibleRect(bounds)
@@ -146,6 +150,29 @@ internal class BooxInk(
         if (view.context.sharedPrefs().getBoolean("booxDebug", false)) {
             Toast.makeText(view.context, "BOOX · Android fallback", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    // Raw drawing locks normal EPD updates. Close the old input session before
+    // Anki updates the canvas, so queued points cannot cross card boundaries.
+    fun pauseForCard() {
+        if (!stylusOnly || failed || (helper == null && !refreshWindow.pending)) return
+        stop()
+        refreshWindow.begin()
+    }
+
+    val refreshEpoch get() = refreshWindow.epoch
+
+    fun cardReady(webView: WebView) {
+        if (!refreshWindow.pending || !webView.isAttachedToWindow) return
+        val epoch = refreshWindow.epoch
+        webView.postVisualStateCallback(
+            epoch,
+            object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    refreshWindow.afterVisualUpdate(requestId)
+                }
+            },
+        )
     }
 
     private fun stop() {
@@ -262,4 +289,46 @@ internal fun booxStroke(points: List<TouchPoint>): Path? {
     }
     if (dot) path.lineTo(first.x + 0.2f, first.y)
     return path
+}
+
+// A visual-state callback guarantees the next draw includes the updated DOM.
+// Leave the panel unlocked through that draw, including the native answer row.
+internal class BooxRefreshWindow(
+    private val view: View,
+) {
+    var pending = false
+        private set
+    var epoch = 0L
+        private set
+
+    private val resume =
+        Runnable {
+            pending = false
+            view.invalidate()
+        }
+
+    fun begin() {
+        cancel()
+        pending = true
+        view.rootView.invalidate()
+        // Recovery for aborted loads and lost WebView callbacks.
+        view.postDelayed(resume, 1500L)
+    }
+
+    fun afterVisualUpdate(request: Long) {
+        if (!pending || request != epoch) return
+        view.rootView.invalidate()
+        view.postOnAnimation {
+            if (pending && request == epoch) {
+                view.removeCallbacks(resume)
+                view.postDelayed(resume, 120L)
+            }
+        }
+    }
+
+    fun cancel() {
+        epoch++
+        pending = false
+        view.removeCallbacks(resume)
+    }
 }

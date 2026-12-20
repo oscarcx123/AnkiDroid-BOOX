@@ -470,7 +470,12 @@ class WhiteboardFragment :
         binding.whiteboardView.setOnScrollByListener(listener)
     }
 
-    fun resetCanvas() = viewModel.reset()
+    fun resetCanvas() {
+        booxInk?.pauseForCard()
+        viewModel.reset()
+    }
+
+    internal val booxInk get() = if (view == null) null else binding.whiteboardView.boox
 
     /**
      * @return whether the whiteboard is completely empty, including the undo and redo stacks.
