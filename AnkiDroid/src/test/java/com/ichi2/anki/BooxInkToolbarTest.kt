@@ -9,6 +9,10 @@ import androidx.annotation.DrawableRes
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+import com.ichi2.anki.settings.enums.DayTheme
+import com.ichi2.themes.Themes
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
@@ -18,6 +22,25 @@ import kotlin.test.assertTrue
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BooxInkToolbarTest {
+    @Test
+    fun homeActionsHaveWhiteFillAndBlackOutlines() {
+        val previous = Themes.currentTheme
+        try {
+            Themes.currentTheme = DayTheme.EINK
+            val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.Theme_Light_Eink)
+            for (button in listOf(MaterialButton(context), ExtendedFloatingActionButton(context))) {
+                button.applyInkOutline()
+                assertEquals(Color.WHITE, button.backgroundTintList?.defaultColor)
+                assertEquals(Color.BLACK, button.currentTextColor)
+                assertEquals(Color.BLACK, button.iconTint?.defaultColor)
+                assertEquals(Color.BLACK, button.strokeColor?.defaultColor)
+                assertTrue(button.strokeWidth > 0)
+            }
+        } finally {
+            Themes.currentTheme = previous
+        }
+    }
+
     private fun render(
         @DrawableRes id: Int,
     ): IntArray {

@@ -618,10 +618,11 @@ class Whiteboard(
         }
     }
 
-    private val boox = BooxInk(this, { if (reviewerEraserModeIsToggledOn || colorPalette.isShown) null else paint }) { stroke ->
-        val action = DrawPath(stroke, Paint(paint))
-        action.apply(canvas)
-        undo.add(action)
-        if (undo.size() == 1) ankiActivity.invalidateOptionsMenu()
-    }
+    private val boox =
+        BooxInk(this, { if (reviewerEraserModeIsToggledOn || colorPalette.isShown) null else paint }) { stroke ->
+            val action = DrawPath(stroke, Paint(paint))
+            action.apply(canvas)
+            undo.add(action)
+            if (undo.size() == 1) ankiActivity.invalidateOptionsMenu()
+        }
 }

@@ -256,6 +256,9 @@ open class Reviewer :
         textBarLearn = findViewById(R.id.learn_number)
         textBarReview = findViewById(R.id.review_number)
         toolbar = findViewById(R.id.toolbar)
+        if (currentTheme == DayTheme.EINK) {
+            toolbar.setBackgroundResource(R.drawable.boox_ink_toolbar)
+        }
         micToolBarLayer = findViewById(R.id.mic_tool_bar_layer)
         processor = BindingMap(sharedPrefs(), ViewerCommand.entries, this)
         setupEdgeToEdge()

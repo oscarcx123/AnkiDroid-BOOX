@@ -35,5 +35,9 @@
 -keepnames class * extends java.lang.Throwable
 
 # Ignore unused packages
+# ONYX TouchPointList carries this optional FST annotation. The whiteboard
+# reads touch points directly and never uses FST serialization.
+-dontwarn org.nustaq.serialization.annotations.Flat
+
 -dontwarn javax.naming.**
 -dontwarn org.ietf.jgss.**

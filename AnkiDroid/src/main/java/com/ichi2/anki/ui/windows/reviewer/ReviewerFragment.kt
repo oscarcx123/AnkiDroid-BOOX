@@ -66,6 +66,7 @@ import com.ichi2.anki.scheduling.ForgetCardsDialog
 import com.ichi2.anki.scheduling.SetDueDateDialog
 import com.ichi2.anki.scheduling.registerOnForgetHandler
 import com.ichi2.anki.settings.Prefs
+import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.settings.enums.FrameStyle
 import com.ichi2.anki.settings.enums.HideSystemBars
 import com.ichi2.anki.settings.enums.ToolbarPosition
@@ -485,7 +486,11 @@ class ReviewerFragment :
 
     private fun setupToolbarPosition() {
         when (Prefs.toolbarPosition) {
-            ToolbarPosition.TOP -> return
+            ToolbarPosition.TOP -> {
+                if (Themes.currentTheme == DayTheme.EINK) {
+                    binding.toolsLayout.setBackgroundResource(R.drawable.boox_ink_toolbar)
+                }
+            }
             ToolbarPosition.NONE -> binding.toolsLayout.isVisible = false
             ToolbarPosition.BOTTOM -> {
                 binding.mainLayout.removeView(binding.toolsLayout)

@@ -54,6 +54,15 @@
         app:summaryEntries="@array/reviewing_summary_entries">
     </com.ichi2.preferences.HeaderPreference>
 
+    <!-- Boox Preferences -->
+    <com.ichi2.preferences.HeaderPreference
+        android:fragment="com.ichi2.anki.preferences.BooxSettingsFragment"
+        android:key="@string/pref_boox_screen_key"
+        android:title="@string/pref_cat_boox"
+        android:icon="@drawable/ic_draw_filled"
+        app:summaryEntries="@array/boox_summary_entries">
+    </com.ichi2.preferences.HeaderPreference>
+
     <!-- Sync Preferences -->
     <com.ichi2.preferences.HeaderPreference
         android:fragment="com.ichi2.anki.preferences.SyncSettingsFragment"

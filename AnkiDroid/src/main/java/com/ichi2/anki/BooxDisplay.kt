@@ -66,7 +66,7 @@ internal class BooxRefresh {
         val interval =
             view.context
                 .sharedPrefs()
-                .getString("booxRefresh", "6")
+                .getString("booxRefresh", "-1")
                 ?.toIntOrNull() ?: return
         if (interval < 0) return
         view.postVisualStateCallback(

@@ -1,0 +1,19 @@
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:title="@string/pref_cat_boox"
+    android:key="@string/pref_boox_screen_key"
+    tools:context=".preferences.BooxSettingsFragment">
+    <SwitchPreferenceCompat
+        android:key="booxRawPen"
+        android:title="@string/boox_pen_title"
+        android:summary="@string/boox_pen_summary"
+        android:defaultValue="true" />
+    <ListPreference
+        android:key="booxRefresh"
+        android:title="@string/boox_refresh_title"
+        android:entries="@array/boox_refresh_labels"
+        android:entryValues="@array/boox_refresh_values"
+        android:defaultValue="-1"
+        app:useSimpleSummaryProvider="true" />
+</PreferenceScreen>

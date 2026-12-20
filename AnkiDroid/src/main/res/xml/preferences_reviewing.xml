@@ -27,18 +27,6 @@
     android:title="@string/pref_cat_reviewing"
     android:key="@string/pref_reviewing_screen_key"
     tools:context=".preferences.ReviewingSettingsFragment">
-    <SwitchPreferenceCompat
-        android:key="booxRawPen"
-        android:title="BOOX · 低延迟手写"
-        android:summary="适用于白板配套笔。更改后重新进入复习。"
-        android:defaultValue="true" />
-    <ListPreference
-        android:key="booxRefresh"
-        android:title="@string/boox_refresh_title"
-        android:entries="@array/boox_refresh_labels"
-        android:entryValues="@array/boox_refresh_values"
-        android:defaultValue="6"
-        app:useSimpleSummaryProvider="true" />
     <PreferenceCategory android:title="@string/pref_cat_scheduling" >
         <com.ichi2.preferences.SliderPreference
             android:key="@string/day_offset_preference"

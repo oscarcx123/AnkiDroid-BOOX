@@ -39,6 +39,7 @@ class PreferencesAnalyticsTest : RobolectricTest() {
             // Screens: don't have a value
             R.string.pref_general_screen_key, // generalScreen
             R.string.pref_reviewing_screen_key, // reviewingScreen
+            R.string.pref_boox_screen_key, // booxScreen
             R.string.pref_sync_screen_key, // syncScreen
             R.string.pref_notifications_screen_key, // notificationsScreen
             R.string.pref_controls_screen_key, // controlsScreen
@@ -94,7 +95,7 @@ class PreferencesAnalyticsTest : RobolectricTest() {
             R.string.pref_allow_dangerous_js_api, // allow_dangerous_js_api
             // Security-sensitive settings (GHSL-2026-085)
             R.string.pref_allow_card_external_launch_key, // allowCardExternalLaunch
-        ).toStringResourceSet()
+        ).toStringResourceSet() + setOf("booxRawPen", "booxRefresh")
 
     @Test
     fun `The include and excluded prefs lists don't share elements`() {

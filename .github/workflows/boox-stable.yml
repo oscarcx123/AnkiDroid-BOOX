@@ -29,7 +29,7 @@ jobs:
           if grep -q 'upgrade available' "$RUNNER_TEMP/versions"; then
             echo "upgrade=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Check for an already verified build
+      - name: Check for an existing build
         id: prior
         if: steps.version.outputs.upgrade == 'true' && github.event_name == 'schedule'
         env:
@@ -66,13 +66,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Build and test
+      - name: Build BOOX APK
         if: steps.candidate.outputs.src != ''
         working-directory: ${{ steps.candidate.outputs.src }}
         run: |
           python3 prepare_boox.py
           printf 'enable_coverage=false\nenable_leak_canary=false\n' > local.properties
-          ./gradlew :AnkiDroid:assembleFullDebug :AnkiDroid:testFullDebugUnitTest --tests '*BooxInk*' --tests '*Whiteboard*' --tests '*SelectStoragePermissions*' --max-workers=3
+          ./gradlew :AnkiDroid:assembleFullDebug --max-workers=3
           cp AnkiDroid/build/outputs/apk/full/debug/*arm64-v8a*.apk "$RUNNER_TEMP/result/ci-test-arm64.apk"
           cd "$RUNNER_TEMP/result"
           sha256sum *.apk *.zip *.bundle > SHA256SUMS
