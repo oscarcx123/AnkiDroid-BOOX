@@ -1550,8 +1550,11 @@ open class Reviewer :
         }
     }
 
+    private val booxRefresh = BooxRefresh()
+
     override fun onPageFinished(view: WebView) {
         super.onPageFinished(view)
+        booxRefresh.onRendered(view, displayAnswer)
         onFlagChanged()
         onMarkChanged()
         if (!displayAnswer) {

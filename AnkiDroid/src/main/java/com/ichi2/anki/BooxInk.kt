@@ -4,19 +4,16 @@ package com.ichi2.anki
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
-import android.os.Build
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.Toast
 import com.ichi2.anki.common.preferences.sharedPrefs
-import com.onyx.android.sdk.utils.ResManager
 import com.onyx.android.sdk.data.note.TouchPoint
 import com.onyx.android.sdk.pen.RawInputCallback
 import com.onyx.android.sdk.pen.TouchHelper
 import com.onyx.android.sdk.pen.data.TouchPointList
-import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /** The firmware paints the preview. Only completed strokes enter Anki's normal history. */
 internal class BooxInk(
@@ -24,7 +21,8 @@ internal class BooxInk(
     private val brush: () -> Paint?,
     private val overlayId: Int = View.NO_ID,
     private val commit: (Path) -> Unit,
-) : View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener,
+) : View.OnAttachStateChangeListener,
+    ViewTreeObserver.OnPreDrawListener,
     ViewTreeObserver.OnWindowFocusChangeListener {
     private var helper: TouchHelper? = null
     private var failed = false
@@ -43,10 +41,9 @@ internal class BooxInk(
     private var probe: Path? = null
 
     init {
-        if (listOf(Build.BRAND, Build.MANUFACTURER).any {
-                it.contains("onyx", true) || it.contains("boox", true)
-            } && view.context.sharedPrefs().getBoolean("booxRawPen", true)
-        ) view.addOnAttachStateChangeListener(this)
+        if (BooxDisplay.supported && view.context.sharedPrefs().getBoolean("booxRawPen", true)) {
+            view.addOnAttachStateChangeListener(this)
+        }
     }
 
     override fun onViewAttachedToWindow(v: View) {
@@ -100,20 +97,13 @@ internal class BooxInk(
         width = paint.strokeWidth
         color = paint.color
         try {
-            // Before the SDK caches reflective method lookups. Limit this process to the two
-            // vendor classes needed on the Note X3S, unlike the demo's empty prefix.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !prepared) {
-                check(HiddenApiBypass.addHiddenApiExemptions(
-                    "Landroid/onyx/ViewUpdateHelper;",
-                    "Landroid/onyx/hardware/DeviceController;",
-                )) { "BOOX framework access unavailable" }
-                prepared = true
-                Log.i(TAG, "BOOX vendor API compatibility enabled (r2)")
-            }
-            ResManager.init(view.context.applicationContext)
+            BooxDisplay.prepare(view.context)
             val h = TouchHelper.create(view, TouchHelper.FEATURE_SF_TOUCH_RENDER, Input(generation), false)
             helper = h
-            h.setStrokeWidth(width).setStrokeColor(color).setLimitRect(Rect(region), exclusions())
+            h
+                .setStrokeWidth(width)
+                .setStrokeColor(color)
+                .setLimitRect(Rect(region), exclusions())
                 .openRawDrawing()
             h.setStrokeStyle(TouchHelper.STROKE_STYLE_PENCIL)
             h.setRawDrawingEnabled(true)
@@ -147,6 +137,7 @@ internal class BooxInk(
     private fun stop() {
         val h = helper ?: return
         helper = null
+        BooxDisplay.penDown = false
         probe = null
         receivedStroke = false
         generation++
@@ -161,10 +152,11 @@ internal class BooxInk(
         if (receivedStroke) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> probe = Path().apply { moveTo(event.x, event.y) }
-            MotionEvent.ACTION_MOVE -> probe?.let { path ->
-                for (i in 0 until event.historySize) path.lineTo(event.getHistoricalX(i), event.getHistoricalY(i))
-                path.lineTo(event.x, event.y)
-            }
+            MotionEvent.ACTION_MOVE ->
+                probe?.let { path ->
+                    for (i in 0 until event.historySize) path.lineTo(event.getHistoricalX(i), event.getHistoricalY(i))
+                    path.lineTo(event.x, event.y)
+                }
             MotionEvent.ACTION_CANCEL -> probe = null
             MotionEvent.ACTION_UP -> {
                 val path = probe ?: return true
@@ -183,7 +175,9 @@ internal class BooxInk(
         return true
     }
 
-    private inner class Input(private val session: Int) : RawInputCallback() {
+    private inner class Input(
+        private val session: Int,
+    ) : RawInputCallback() {
         override fun onRawDrawingTouchPointListReceived(list: TouchPointList?) {
             val points = list?.points ?: return
             val path = booxStroke(points) ?: return
@@ -199,18 +193,39 @@ internal class BooxInk(
             }
         }
 
-        override fun onBeginRawDrawing(b: Boolean, p: TouchPoint?) = Unit
-        override fun onEndRawDrawing(b: Boolean, p: TouchPoint?) = Unit
+        override fun onBeginRawDrawing(
+            b: Boolean,
+            p: TouchPoint?,
+        ) {
+            BooxDisplay.penDown = true
+        }
+
+        override fun onEndRawDrawing(
+            b: Boolean,
+            p: TouchPoint?,
+        ) {
+            BooxDisplay.penDown = false
+        }
+
         override fun onRawDrawingTouchPointMoveReceived(p: TouchPoint?) = Unit
-        override fun onBeginRawErasing(b: Boolean, p: TouchPoint?) = Unit
-        override fun onEndRawErasing(b: Boolean, p: TouchPoint?) = Unit
+
+        override fun onBeginRawErasing(
+            b: Boolean,
+            p: TouchPoint?,
+        ) = Unit
+
+        override fun onEndRawErasing(
+            b: Boolean,
+            p: TouchPoint?,
+        ) = Unit
+
         override fun onRawErasingTouchPointMoveReceived(p: TouchPoint?) = Unit
+
         override fun onRawErasingTouchPointListReceived(list: TouchPointList?) = Unit
     }
 
     private companion object {
         const val TAG = "BooxInk"
-        var prepared = false
     }
 }
 
