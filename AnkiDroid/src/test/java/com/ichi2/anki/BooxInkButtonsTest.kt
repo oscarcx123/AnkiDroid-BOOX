@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import anki.scheduler.CardAnswer.Rating
+import com.google.android.material.button.MaterialButton
 import com.ichi2.anki.reviewer.EaseButton
 import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.ui.windows.reviewer.AnswerAreaView
@@ -28,6 +29,11 @@ class BooxInkButtonsTest {
             Themes.currentTheme = DayTheme.EINK
             val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.Theme_Light_Eink)
             val area = AnswerAreaView(context)
+            val show = area.findViewById<MaterialButton>(R.id.show_answer_button)
+            show.isPressed = true
+            assertEquals(Color.TRANSPARENT, show.rippleColor?.defaultColor)
+            assertEquals(Color.WHITE, show.backgroundTintList?.defaultColor)
+            assertEquals(Color.BLACK, show.currentTextColor)
             val ids = listOf(R.id.again_button, R.id.hard_button, R.id.good_button, R.id.easy_button)
             listOf(Rating.AGAIN, Rating.HARD, Rating.GOOD, Rating.EASY).forEachIndexed { i, rating ->
                 val label = TextView(context).apply { text = "label" }
@@ -40,6 +46,8 @@ class BooxInkButtonsTest {
                 }
                 assertEquals("${i + 1}  label", label.text.toString())
                 assertTrue(modern.text.toString().startsWith("1d\n${i + 1}  "))
+                modern.isPressed = true
+                assertEquals(Color.TRANSPARENT, modern.rippleColor?.defaultColor)
                 assertEquals(Color.WHITE, modern.backgroundTintList?.defaultColor)
                 assertEquals(Color.BLACK, modern.strokeColor?.defaultColor)
                 assertTrue(modern.strokeWidth > 0)

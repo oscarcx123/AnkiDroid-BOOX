@@ -4,7 +4,7 @@ An independent E Ink fork of [AnkiDroid](https://github.com/ankidroid/Anki-Andro
 
 ## Features
 
-- **Low-latency handwriting.** Both reviewer whiteboards use the ONYX pen SDK for live ink. Completed strokes go into AnkiDroid’s undo history. Stylus-only mode defaults to on for BOOX. Turn it off to use standard Android input for both pen and finger. Enable Debug in BOOX settings to see SDK and fallback messages. Tested with the stock stylus on a BOOX Note X3S.
+- **Low-latency handwriting.** Both reviewer whiteboards use the ONYX pen SDK for live ink. Completed strokes go into AnkiDroid’s undo history. Stylus-only mode defaults to on for BOOX. Turn it off to use standard Android input for both pen and finger. Disabling low-latency handwriting hides the stylus-only menu and restores standard input. Enable Debug in BOOX settings to see SDK and fallback messages. Tested with the stock stylus on a BOOX Note X3S.
 - **Monochrome launcher icon.** The original AnkiDroid card, text lines and five-point star are redrawn in black on white for E Ink.
 - **High-contrast interface.** The default daytime theme uses black text and outlines on white, with darker secondary labels and counts. Card templates keep their own styling.
 - **Monochrome rating buttons.** Numbered labels distinguish the four ratings without color. All four ratings use black text and a black outline on white. Review intervals remain visible when enabled.

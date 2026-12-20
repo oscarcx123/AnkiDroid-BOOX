@@ -56,7 +56,7 @@ internal class BooxInk(
     private var probe: Path? = null
 
     init {
-        if (BooxDisplay.supported && view.context.sharedPrefs().getBoolean("booxRawPen", true)) {
+        if (BooxDisplay.supported) {
             view.addOnAttachStateChangeListener(this)
         }
     }
@@ -81,6 +81,7 @@ internal class BooxInk(
 
     override fun onPreDraw(): Boolean {
         if (!stylusOnly || failed || refreshWindow.pending) return true
+        if (helper == null && !view.context.sharedPrefs().getBoolean("booxRawPen", true)) return true
         val paint = brush()
         if (!view.isShown || !view.hasWindowFocus() || view.windowVisibility != View.VISIBLE ||
             paint == null || paint.strokeWidth <= 0 || !view.getLocalVisibleRect(bounds)

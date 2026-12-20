@@ -126,6 +126,11 @@ class WhiteboardFragment :
         viewModel.isDrawing.value = drawing
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.isStylusOnlyMode.value = WhiteboardRepository(sharedPrefs()).stylusOnlyMode
+    }
+
     private fun setupUI() {
         val toolbar = binding.whiteboardToolbar
 
@@ -133,7 +138,10 @@ class WhiteboardFragment :
             val popupMenu = PopupMenu(requireContext(), toolbar.overflowButton)
             requireActivity().menuInflater.inflate(R.menu.whiteboard, popupMenu.menu)
             with(popupMenu.menu) {
-                findItem(R.id.action_toggle_stylus).isChecked = viewModel.isStylusOnlyMode.value
+                findItem(R.id.action_toggle_stylus).apply {
+                    isVisible = WhiteboardRepository(sharedPrefs()).stylusModeAvailable
+                    isChecked = viewModel.isStylusOnlyMode.value
+                }
                 (this as? MenuBuilder)?.setOptionalIconsVisible(true)
                 context?.increaseHorizontalPaddingOfMenuIcons(this)
 

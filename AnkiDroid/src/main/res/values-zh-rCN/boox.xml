@@ -1,4 +1,5 @@
 <resources>
+    <string name="boox_version">版本号 %1$s R%2$d</string>
     <string name="pref_cat_boox">BOOX 设置</string>
     <string name="boox_pen_title">低延迟手写</string>
     <string name="boox_pen_summary">仅在触控笔模式下加速。关闭触控笔模式后，手指和笔均使用普通输入。</string>

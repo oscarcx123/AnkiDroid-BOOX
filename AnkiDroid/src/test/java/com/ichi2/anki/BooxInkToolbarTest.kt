@@ -95,15 +95,27 @@ class BooxInkToolbarTest {
 
     private fun render(
         @DrawableRes id: Int,
+        pressed: Boolean = false,
     ): IntArray {
         val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.Theme_Light_Eink)
         val bitmap = createBitmap(96, 96)
         bitmap.eraseColor(Color.WHITE)
         requireNotNull(context.getDrawable(id)).apply {
             setBounds(0, 0, bitmap.width, bitmap.height)
+            if (pressed) {
+                state = intArrayOf(android.R.attr.state_enabled, android.R.attr.state_pressed)
+                jumpToCurrentState()
+            }
             draw(Canvas(bitmap))
         }
         return IntArray(96 * 96).also { bitmap.getPixels(it, 0, 96, 0, 0, 96, 96) }
+    }
+
+    @Test
+    fun legacyReviewPressDoesNotChangePixels() {
+        for (id in listOf(R.drawable.footer_button_all_eink, R.drawable.footer_button_all_eink_ripple)) {
+            assertTrue(render(id).contentEquals(render(id, pressed = true)))
+        }
     }
 
     @Test

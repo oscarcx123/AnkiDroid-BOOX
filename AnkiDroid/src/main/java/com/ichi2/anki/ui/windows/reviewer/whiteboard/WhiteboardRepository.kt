@@ -71,8 +71,11 @@ class WhiteboardRepository(
         }
         set(value) = sharedPreferences.edit { putString(KEY_ERASER_MODE, value.name) }
 
+    val stylusModeAvailable: Boolean
+        get() = sharedPreferences.getBoolean("booxRawPen", true)
+
     var stylusOnlyMode: Boolean
-        get() = sharedPreferences.getBoolean(KEY_STYLUS_ONLY_MODE, BooxDisplay.supported)
+        get() = stylusModeAvailable && sharedPreferences.getBoolean(KEY_STYLUS_ONLY_MODE, BooxDisplay.supported)
         set(value) = sharedPreferences.edit { putBoolean(KEY_STYLUS_ONLY_MODE, value) }
 
     var toolbarAlignment: ToolbarAlignment

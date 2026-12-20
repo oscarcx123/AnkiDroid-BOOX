@@ -283,6 +283,10 @@ open class Reviewer :
             else -> launchCatchingTask { answerTimer.resume() }
         }
         super.onResume()
+        whiteboard?.let {
+            syncStylusMode(it)
+            invalidateOptionsMenu()
+        }
         if (typeAnswer?.autoFocusEditText() == true) {
             answerField?.focusWithKeyboard()
         }
@@ -1306,9 +1310,8 @@ open class Reviewer :
             toggleWhiteboardIcon.setTitle(R.string.disable_whiteboard)
             // Always allow "Disable Whiteboard", even if "Enable Whiteboard" is disabled
             toggleWhiteboardIcon.isVisible = true
-            if (!actionButtons.status.toggleStylusIsDisabled()) {
-                toggleStylusIcon.isVisible = true
-            }
+            toggleStylusIcon.isVisible =
+                WhiteboardRepository(sharedPrefs()).stylusModeAvailable && !actionButtons.status.toggleStylusIsDisabled()
             if (!actionButtons.status.hideWhiteboardIsDisabled()) {
                 hideWhiteboardIcon.isVisible = true
             }
@@ -2003,19 +2006,24 @@ open class Reviewer :
         return ByteArray(0)
     }
 
+    private fun syncStylusMode(board: Whiteboard) {
+        val prefs = WhiteboardRepository(sharedPrefs())
+        toggleStylus =
+            when {
+                !prefs.stylusModeAvailable -> false
+                BooxDisplay.supported -> prefs.stylusOnlyMode
+                else -> MetaDB.getWhiteboardStylusState(this, parentDid)
+            }
+        board.toggleStylus = toggleStylus
+    }
+
     private fun createWhiteboard() {
         val whiteboard =
             createInstance(this, true, this).also { whiteboard ->
                 this.whiteboard = whiteboard
             }
 
-        toggleStylus =
-            if (BooxDisplay.supported) {
-                WhiteboardRepository(sharedPrefs()).stylusOnlyMode
-            } else {
-                MetaDB.getWhiteboardStylusState(this, parentDid)
-            }
-        whiteboard.toggleStylus = toggleStylus
+        syncStylusMode(whiteboard)
 
         // We use the pen color of the selected deck at the time the whiteboard is enabled.
         // This is how all other whiteboard settings are

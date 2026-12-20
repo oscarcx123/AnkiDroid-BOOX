@@ -9,6 +9,7 @@ package com.ichi2.anki.preferences
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import androidx.activity.OnBackPressedCallback
@@ -39,7 +40,9 @@ import com.ichi2.anki.common.annotations.LegacyNotifications
 import com.ichi2.anki.common.utils.android.getResFromAttr
 import com.ichi2.anki.preferences.HeaderFragment.Companion.getHeaderKeyForFragment
 import com.ichi2.anki.reviewreminders.ScheduleRemindersFragment
+import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.utils.isWindowCompact
+import com.ichi2.themes.Themes
 import com.ichi2.utils.FragmentFactoryUtils
 import timber.log.Timber
 import kotlin.reflect.KClass
@@ -80,6 +83,9 @@ class PreferencesFragment :
             loadInitialSubscreen()
         }
 
+        if (Themes.currentTheme == DayTheme.EINK) {
+            view.findViewById<View>(R.id.divider)?.setBackgroundColor(Color.BLACK)
+        }
         setupBigScreenLayout()
     }
 

@@ -1,4 +1,5 @@
 <resources>
+    <string name="boox_version">Version %1$s R%2$d</string>
     <string name="pref_cat_boox">BOOX settings</string>
     <string name="boox_pen_title">Low-latency handwriting</string>
     <string name="boox_pen_summary">Accelerate stylus-only mode. Turn stylus mode off to write with a finger or pen using Android input.</string>

@@ -3,12 +3,17 @@
 package com.ichi2.anki.ui.windows.reviewer
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.FrameLayout
 import androidx.core.view.updateLayoutParams
 import anki.scheduler.CardAnswer.Rating
+import com.ichi2.anki.applyInkOutline
 import com.ichi2.anki.databinding.ViewAnswerAreaBinding
+import com.ichi2.anki.settings.enums.DayTheme
+import com.ichi2.themes.Themes
 
 class AnswerAreaView : FrameLayout {
     constructor(context: Context) : this(context, null)
@@ -16,6 +21,18 @@ class AnswerAreaView : FrameLayout {
     constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
 
     private val binding = ViewAnswerAreaBinding.inflate(LayoutInflater.from(context), this)
+
+    init {
+        if (Themes.currentTheme == DayTheme.EINK) {
+            with(binding) {
+                showAnswerButton.applyInkOutline()
+                for (button in listOf(showAnswerButton, againButton, hardButton, goodButton, easyButton)) {
+                    button.rippleColor = ColorStateList.valueOf(Color.TRANSPARENT)
+                    button.stateListAnimator = null
+                }
+            }
+        }
+    }
 
     fun setButtonListeners(
         onRatingClicked: (Rating) -> Unit,
