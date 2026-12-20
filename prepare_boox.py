@@ -1,5 +1,8 @@
 from pathlib import Path
-import zipfile,hashlib,urllib.request
+import zipfile,hashlib,urllib.request,ssl,time
+tls = ssl.create_default_context()
+# Some BOOX mirrors select obsolete finite-field DH on Linux. Offer ECDHE only.
+tls.set_ciphers("ECDHE+AESGCM:ECDHE+CHACHA20:ECDHE+AES")
 dest=Path(__file__).parent/'boox'
 dest.mkdir(exist_ok=True)
 versions = {
@@ -15,7 +18,20 @@ for name,(v,digest) in versions.items():
     archive=Path(name+'.aar')
     if not archive.exists():
         module='onyxsdk-'+name
-        urllib.request.urlretrieve(f'https://repo.boox.com/repository/maven-public/com/onyx/android/sdk/{module}/{v}/{module}-{v}.aar',archive)
+        url = f'https://repo.boox.com/repository/maven-public/com/onyx/android/sdk/{module}/{v}/{module}-{v}.aar'
+        print("Fetching", module, v, flush=True)
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(url, context=tls, timeout=45) as response:
+                    data = response.read()
+                if hashlib.sha256(data).hexdigest() != digest:
+                    raise ValueError(name)
+                archive.write_bytes(data)
+                break
+            except OSError:
+                if attempt == 2:
+                    raise
+                time.sleep(2 ** attempt)
     if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
         raise ValueError(name)
     # No SDK manifest permissions, components, or sample resources.
