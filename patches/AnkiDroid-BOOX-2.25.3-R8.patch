@@ -1,0 +1,2941 @@
+diff --git a/.github/workflows/boox-stable.yml b/.github/workflows/boox-stable.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..409025b81ae385fd3278f8b1f71cf0845cf3dd24
+--- /dev/null
++++ b/.github/workflows/boox-stable.yml
+@@ -0,0 +1,85 @@
++name: BOOX stable upgrade
++on:
++  workflow_dispatch:
++  schedule:
++    - cron: '23 3 * * *'
++permissions:
++  contents: read
++concurrency:
++  group: boox-stable
++  cancel-in-progress: false
++jobs:
++  verify:
++    if: github.repository == 'oscarcx123/AnkiDroid-BOOX'
++    runs-on: ubuntu-latest
++    timeout-minutes: 60
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
++        with:
++          fetch-depth: 0
++          persist-credentials: false
++      - name: Find latest stable tag
++        id: version
++        run: |
++          python3 boox_update.py latest | tee "$RUNNER_TEMP/versions"
++          cat "$RUNNER_TEMP/versions" >> "$GITHUB_STEP_SUMMARY"
++          tag=$(awk '/^Latest stable:/ {print $3}' "$RUNNER_TEMP/versions")
++          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
++          echo "tag=$tag" >> "$GITHUB_OUTPUT"
++          if grep -q 'upgrade available' "$RUNNER_TEMP/versions"; then
++            echo "upgrade=true" >> "$GITHUB_OUTPUT"
++          fi
++      - name: Check for an existing build
++        id: prior
++        if: steps.version.outputs.upgrade == 'true' && github.event_name == 'schedule'
++        env:
++          GH_TOKEN: ${{ github.token }}
++          TAG: ${{ steps.version.outputs.tag }}
++        run: |
++          name="BOOX-$TAG-$GITHUB_SHA"
++          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" --jq '[.artifacts[] | select(.expired == false)] | length')
++          if [ "$count" -gt 0 ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
++      - name: Replay patches in a separate checkout
++        id: candidate
++        if: steps.prior.outputs.found != 'true' && (steps.version.outputs.upgrade == 'true' || github.event_name == 'workflow_dispatch')
++        env:
++          TAG: ${{ steps.version.outputs.tag }}
++          UPGRADE: ${{ steps.version.outputs.upgrade }}
++        run: |
++          src="$GITHUB_WORKSPACE"
++          if [ "$UPGRADE" = true ]; then
++            src="$RUNNER_TEMP/candidate"
++            git config user.name 'github-actions[bot]'
++            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
++            python3 boox_update.py check "$TAG"
++            python3 boox_update.py stage "$TAG" --out "$src"
++          fi
++          echo "src=$src" >> "$GITHUB_OUTPUT"
++          cd "$src"
++          mkdir "$RUNNER_TEMP/result"
++          git archive --format=zip -o "$RUNNER_TEMP/result/source.zip" HEAD
++          python3 boox_update.py export --out "$RUNNER_TEMP/result/patches"
++          git rev-parse HEAD > "$RUNNER_TEMP/result/commit.txt"
++          git bundle create "$RUNNER_TEMP/result/candidate.bundle" HEAD "^$TAG"
++      - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c
++        if: steps.candidate.outputs.src != ''
++        with:
++          distribution: temurin
++          java-version: '21'
++      - name: Build BOOX APK
++        if: steps.candidate.outputs.src != ''
++        working-directory: ${{ steps.candidate.outputs.src }}
++        run: |
++          python3 prepare_boox.py
++          printf 'enable_coverage=false\nenable_leak_canary=false\n' > local.properties
++          ./gradlew :AnkiDroid:assembleFullDebug --max-workers=3
++          cp AnkiDroid/build/outputs/apk/full/debug/*arm64-v8a*.apk "$RUNNER_TEMP/result/ci-test-arm64.apk"
++          cd "$RUNNER_TEMP/result"
++          sha256sum *.apk *.zip *.bundle > SHA256SUMS
++      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
++        if: steps.candidate.outputs.src != ''
++        with:
++          name: BOOX-${{ steps.version.outputs.tag }}-${{ github.sha }}
++          path: ${{ runner.temp }}/result
++          if-no-files-found: error
++          retention-days: 30
+diff --git a/.github/workflows/lint.yml b/.github/workflows/lint.yml
+index 4b2e5c964c8dc876efcefd32f3fea2c81c63123a..e5a868343c341f77288d7db61bc22da7d2e0005e 100644
+--- a/.github/workflows/lint.yml
++++ b/.github/workflows/lint.yml
+@@ -34,6 +34,9 @@ jobs:
+         env:
+           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+ 
++      - name: Prepare pinned BOOX SDK
++        run: python3 prepare_boox.py
++
+       - name: Setup Gradle
+         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+         timeout-minutes: 5
+diff --git a/.github/workflows/tests_emulator.yml b/.github/workflows/tests_emulator.yml
+index 7b0b9783a1196e4ca01eb95f3e2ba4a374c57927..22caa763efabddadd8487d8a8c471c26bd502686 100644
+--- a/.github/workflows/tests_emulator.yml
++++ b/.github/workflows/tests_emulator.yml
+@@ -125,6 +125,9 @@ jobs:
+         env:
+           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+ 
++      - name: Prepare pinned BOOX SDK
++        run: python3 prepare_boox.py
++
+       - name: Setup Gradle
+         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+         timeout-minutes: 5
+@@ -299,4 +302,4 @@ jobs:
+       - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+         with:
+           verbose: true
+-          fail_ci_if_error: ${{ github.repository == 'ankidroid/Anki-Android' }} # optional (default = false)
+\ No newline at end of file
++          fail_ci_if_error: ${{ github.repository == 'ankidroid/Anki-Android' }} # optional (default = false)
+diff --git a/.github/workflows/tests_unit.yml b/.github/workflows/tests_unit.yml
+index 12076f5cd7a3fb627cc6606d65835860a65a335d..847172b2b2aa1fab0c503e79a75d33a509bc5268 100644
+--- a/.github/workflows/tests_unit.yml
++++ b/.github/workflows/tests_unit.yml
+@@ -13,11 +13,11 @@ on:
+         required: true
+         type: choice
+         # If you alter system names in default + options here, also alter osArray below to match
+-        default: '["windows-latest", "macos-14", "ubuntu-latest"]'
++        default: '["windows-latest", "macos-latest", "ubuntu-latest"]'
+         options:
+-          - '["windows-latest", "macos-14", "ubuntu-latest"]'
++          - '["windows-latest", "macos-latest", "ubuntu-latest"]'
+           - '["windows-latest"]'
+-          - '["macos-14"]'
++          - '["macos-latest"]'
+           - '["ubuntu-latest"]'
+   schedule:
+     - cron: "42 0 * * 2"
+@@ -52,10 +52,8 @@ jobs:
+         with:
+           script: |
+             // by default, we will include all 3 platforms we test on
+-            // "latest" would be easy everywhere, but "macos-14" doesn't always happen if you choose "latest"
+-            // and we want macos-14 because it has Apple Silicon and is faster
+             // if you alter this, also alter it above in the workflow_dispatch options list
+-            let osArray = ["ubuntu-latest", "macos-14", "windows-latest"]
++            let osArray = ["ubuntu-latest", "macos-latest", "windows-latest"]
+             
+             // by default, we will run one iteration on each selected system
+             let iterationArray = [1]
+@@ -91,7 +89,6 @@ jobs:
+               // we do this work to define 'name' so we don't need to update branch protection rules
+               // if the os changes, the name is used in the expanded workflow run name, which is then
+               // used as a "required check" on branch protection merge rules, this keeps it stable
+-              // even if "macos-14" changes to "macos-15" in the future so we just change the list here
+               // but don't have to go into organization settings / protection rules etc etc
+               includeArray.push({"os": os, "name": os.split('-')[0]});
+             }
+@@ -141,6 +138,9 @@ jobs:
+         env:
+           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+ 
++      - name: Prepare pinned BOOX SDK
++        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} prepare_boox.py
++
+       - name: Setup Gradle
+         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+         timeout-minutes: 10
+diff --git a/.gitignore b/.gitignore
+index 498188a23510e9fa7499337ae231f3fb512e658b..6aa7b1b53b0884a99b20e44c43ad38bffb90f89b 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -72,3 +72,8 @@ hs_err_pid*
+ 
+ # Claude Code related
+ /.claude/worktrees/
++
++# Local ONYX SDK and build output
++/boox/
++/*.aar
++/boox-patches/
+diff --git a/AnkiDroid/build.gradle b/AnkiDroid/build.gradle
+index 51ff0f51992ce24fa7f6d9261fc0af91c30b8e58..8f57e447ecafc709caf972e80685ffa6242845e0 100644
+--- a/AnkiDroid/build.gradle
++++ b/AnkiDroid/build.gradle
+@@ -170,7 +170,8 @@ android {
+         named('debug') {
+             versionNameSuffix "-debug"
+             debuggable true
+-            applicationIdSuffix ".debug"
++            applicationIdSuffix ".boox"
++            resValue "string", "app_name", "AnkiDroid BOOX"
+             splits.abi.universalApk = true // Build universal APK for debug always
+             // Check Crash Reports page on developer wiki for info on ACRA testing
+             // buildConfigField "String", "ACRA_URL", '"https://918f7f55-f238-436c-b34f-c8b5f1331fe5-bluemix.cloudant.com/acra-ankidroid/_design/acra-storage/_update/report"'
+@@ -846,3 +847,13 @@ dependencies {
+     testFixturesCompileOnly libs.androidx.compose.runtime
+ 
+ }
++
++android.sourceSets.main.jniLibs.srcDir(rootProject.file("boox/jni"))
++dependencies {
++    implementation fileTree(dir: rootProject.file("boox"), include: ["*.jar"])
++    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:4.3"
++    implementation "org.greenrobot:eventbus:3.3.1"
++    implementation "io.reactivex.rxjava2:rxandroid:2.1.1"
++    implementation "io.reactivex.rxjava2:rxjava:2.2.21"
++    implementation "com.alibaba.fastjson2:fastjson2:2.0.48.android8"
++}
+diff --git a/AnkiDroid/proguard-rules.pro b/AnkiDroid/proguard-rules.pro
+index c814ee1ce624e076380260b70fab0d8fbcd7cbe1..44cc52c03315769dfb9d864495de43b8b312f299 100644
+--- a/AnkiDroid/proguard-rules.pro
++++ b/AnkiDroid/proguard-rules.pro
+@@ -35,5 +35,9 @@
+ -keepnames class * extends java.lang.Throwable
+ 
+ # Ignore unused packages
++# ONYX TouchPointList carries this optional FST annotation. The whiteboard
++# reads touch points directly and never uses FST serialization.
++-dontwarn org.nustaq.serialization.annotations.Flat
++
+ -dontwarn javax.naming.**
+--dontwarn org.ietf.jgss.**
+\ No newline at end of file
++-dontwarn org.ietf.jgss.**
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/BooxDisplay.kt b/AnkiDroid/src/main/java/com/ichi2/anki/BooxDisplay.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..4efa545cd4b96c73527b6d5e7b4e4740fa9a6932
+--- /dev/null
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/BooxDisplay.kt
+@@ -0,0 +1,102 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.ichi2.anki
++
++import android.content.Context
++import android.os.Build
++import android.util.Log
++import android.webkit.WebView
++import com.ichi2.anki.common.preferences.sharedPrefs
++import com.onyx.android.sdk.api.device.epd.EpdController
++import com.onyx.android.sdk.api.device.epd.UpdateMode
++import com.onyx.android.sdk.utils.ResManager
++import org.lsposed.hiddenapibypass.HiddenApiBypass
++
++internal object BooxDisplay {
++    private const val TAG = "BooxInk"
++    private var prepared = false
++
++    @Volatile var penDown = false
++    val supported =
++        listOf(Build.BRAND, Build.MANUFACTURER).any {
++            it.contains("onyx", true) || it.contains("boox", true)
++        }
++
++    fun prepare(context: Context) {
++        if (prepared) return
++        // Before the SDK caches reflective method lookups. Limit this process to the two
++        // vendor classes needed on the Note X3S, unlike the demo's empty prefix.
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
++            check(
++                HiddenApiBypass.addHiddenApiExemptions(
++                    "Landroid/onyx/ViewUpdateHelper;",
++                    "Landroid/onyx/hardware/DeviceController;",
++                ),
++            ) { "BOOX framework access unavailable" }
++            Log.i(TAG, "BOOX vendor API compatibility enabled")
++        }
++        ResManager.init(context.applicationContext)
++        prepared = true
++    }
++}
++
++internal class BooxRefresh {
++    private var generation = 0L
++    private var failed = false
++    private var turns = 0
++
++    // Only count visible question pages. A flip to the answer uses a partial refresh.
++    internal fun nextMode(
++        interval: Int,
++        answer: Boolean,
++    ): UpdateMode? {
++        if (interval < 0) return null
++        if (!answer && interval > 0 && ++turns >= interval) {
++            turns = 0
++            return UpdateMode.GC
++        }
++        return UpdateMode.GU
++    }
++
++    fun onRendered(
++        view: WebView,
++        answer: Boolean,
++    ) {
++        if (!BooxDisplay.supported || failed) return
++        val request = ++generation
++        val interval =
++            view.context
++                .sharedPrefs()
++                .getString("booxRefresh", "-1")
++                ?.toIntOrNull() ?: return
++        if (interval < 0) return
++        view.postVisualStateCallback(
++            request,
++            object : WebView.VisualStateCallback() {
++                override fun onComplete(requestId: Long) {
++                    view.postOnAnimation {
++                        if (requestId != generation || !view.isAttachedToWindow || !view.isShown ||
++                            !view.hasWindowFocus() || BooxDisplay.penDown || failed
++                        ) {
++                            return@postOnAnimation
++                        }
++                        val mode = nextMode(interval, answer) ?: return@postOnAnimation
++                        try {
++                            BooxDisplay.prepare(view.context)
++                            EpdController.refreshScreen(view.rootView, mode)
++                            Log.d("BooxRefresh", "Requested $mode")
++                        } catch (error: Exception) {
++                            disable(error)
++                        } catch (error: LinkageError) {
++                            disable(error)
++                        }
++                    }
++                }
++            },
++        )
++    }
++
++    private fun disable(error: Throwable) {
++        failed = true
++        Log.w("BooxRefresh", "Keeping system refresh", error)
++    }
++}
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/BooxInk.kt b/AnkiDroid/src/main/java/com/ichi2/anki/BooxInk.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c2d658b3fc1ffc7b7a7ec72fcb820832d3baf13
+--- /dev/null
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/BooxInk.kt
+@@ -0,0 +1,335 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.ichi2.anki
++
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.Rect
++import android.util.Log
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewTreeObserver
++import android.webkit.WebView
++import android.widget.Toast
++import com.ichi2.anki.common.preferences.sharedPrefs
++import com.onyx.android.sdk.data.note.TouchPoint
++import com.onyx.android.sdk.pen.RawInputCallback
++import com.onyx.android.sdk.pen.TouchHelper
++import com.onyx.android.sdk.pen.data.TouchPointList
++
++/** The firmware paints the preview. Only completed strokes enter Anki's normal history. */
++internal class BooxInk(
++    private val view: View,
++    private val brush: () -> Paint?,
++    private val overlayId: Int = View.NO_ID,
++    private val commit: (Path) -> Unit,
++) : View.OnAttachStateChangeListener,
++    ViewTreeObserver.OnPreDrawListener,
++    ViewTreeObserver.OnWindowFocusChangeListener {
++    var stylusOnly = false
++        set(value) {
++            if (field == value) return
++            field = value
++            if (!value) {
++                refreshWindow.cancel()
++                stop()
++                announced = false
++            }
++            view.invalidate()
++        }
++
++    private var helper: TouchHelper? = null
++    private val refreshWindow = BooxRefreshWindow(view)
++    private var failed = false
++
++    @Volatile private var generation = 0
++    private val bounds = Rect()
++    private val location = IntArray(2)
++    private val overlayBounds = Rect()
++    private val excluded = Rect()
++    private var overlay: View? = null
++    private var left = 0
++    private var top = 0
++    private var color = 0
++    private var width = 0f
++    private var announced = false
++    private var receivedStroke = false
++    private var probe: Path? = null
++
++    init {
++        if (BooxDisplay.supported) {
++            view.addOnAttachStateChangeListener(this)
++        }
++    }
++
++    override fun onViewAttachedToWindow(v: View) {
++        if (overlayId != View.NO_ID) overlay = (v.parent as? View)?.findViewById(overlayId)
++        v.viewTreeObserver.addOnPreDrawListener(this)
++        v.viewTreeObserver.addOnWindowFocusChangeListener(this)
++    }
++
++    override fun onViewDetachedFromWindow(v: View) {
++        refreshWindow.cancel()
++        overlay = null
++        v.viewTreeObserver.removeOnPreDrawListener(this)
++        v.viewTreeObserver.removeOnWindowFocusChangeListener(this)
++        stop()
++    }
++
++    override fun onWindowFocusChanged(hasFocus: Boolean) {
++        if (hasFocus) view.invalidate() else stop()
++    }
++
++    override fun onPreDraw(): Boolean {
++        if (!stylusOnly || failed || refreshWindow.pending) return true
++        if (helper == null && !view.context.sharedPrefs().getBoolean("booxRawPen", true)) return true
++        val paint = brush()
++        if (!view.isShown || !view.hasWindowFocus() || view.windowVisibility != View.VISIBLE ||
++            paint == null || paint.strokeWidth <= 0 || !view.getLocalVisibleRect(bounds)
++        ) {
++            stop()
++            return true
++        }
++        view.getLocationOnScreen(location)
++        val x = location[0]
++        val y = location[1]
++        val toolbar = overlay
++        if (toolbar != null && toolbar.isShown && toolbar.getLocalVisibleRect(overlayBounds)) {
++            toolbar.getLocationOnScreen(location)
++            overlayBounds.offset(location[0] - x, location[1] - y)
++        } else {
++            overlayBounds.setEmpty()
++        }
++        if (helper != null && left == x && top == y && region == bounds &&
++            color == paint.color && width == paint.strokeWidth
++        ) {
++            if (excluded != overlayBounds) {
++                runCatching { helper?.setExcludeRect(exclusions()) }.onFailure { fallback(it) }
++            }
++            return true
++        }
++        stop()
++        left = x
++        top = y
++        region.set(bounds)
++        width = paint.strokeWidth
++        color = paint.color
++        try {
++            BooxDisplay.prepare(view.context)
++            val h = TouchHelper.create(view, TouchHelper.FEATURE_SF_TOUCH_RENDER, Input(generation), false)
++            helper = h
++            h
++                .setStrokeWidth(width)
++                .setStrokeColor(color)
++                .setLimitRect(Rect(region), exclusions())
++                .openRawDrawing()
++            h.setStrokeStyle(TouchHelper.STROKE_STYLE_PENCIL)
++            h.setRawDrawingEnabled(true)
++            Log.i(TAG, "Opened raw pen input, region=$region width=$width")
++            if (!announced && view.context.sharedPrefs().getBoolean("booxDebug", false)) {
++                announced = true
++                Toast.makeText(view.context, "BOOX · Pen SDK", Toast.LENGTH_SHORT).show()
++            }
++        } catch (e: Exception) {
++            fallback(e)
++        } catch (e: LinkageError) {
++            fallback(e)
++        }
++        return true
++    }
++
++    private val region = Rect()
++
++    private fun exclusions(): ArrayList<Rect> {
++        excluded.set(overlayBounds)
++        return if (excluded.isEmpty) arrayListOf() else arrayListOf(Rect(excluded))
++    }
++
++    private fun fallback(error: Throwable) {
++        failed = true
++        stop()
++        Log.w(TAG, "Using Android input", error)
++        if (view.context.sharedPrefs().getBoolean("booxDebug", false)) {
++            Toast.makeText(view.context, "BOOX · Android fallback", Toast.LENGTH_SHORT).show()
++        }
++    }
++
++    // Raw drawing locks normal EPD updates. Close the old input session before
++    // Anki updates the canvas, so queued points cannot cross card boundaries.
++    fun pauseForCard() {
++        if (!stylusOnly || failed || (helper == null && !refreshWindow.pending)) return
++        stop()
++        refreshWindow.begin()
++    }
++
++    val refreshEpoch get() = refreshWindow.epoch
++
++    fun cardReady(webView: WebView) {
++        if (!refreshWindow.pending || !webView.isAttachedToWindow) return
++        val epoch = refreshWindow.epoch
++        webView.postVisualStateCallback(
++            epoch,
++            object : WebView.VisualStateCallback() {
++                override fun onComplete(requestId: Long) {
++                    refreshWindow.afterVisualUpdate(requestId)
++                }
++            },
++        )
++    }
++
++    private fun stop() {
++        val h = helper ?: return
++        helper = null
++        generation++
++        BooxDisplay.penDown = false
++        probe = null
++        receivedStroke = false
++        runCatching { h.setRawDrawingEnabled(false) }.onFailure { Log.w(TAG, "pause", it) }
++        runCatching { h.closeRawDrawing() }.onFailure { Log.w(TAG, "close", it) }
++    }
++
++    fun blocksFinger(event: MotionEvent): Boolean {
++        if (!stylusOnly) return false
++        val tool = event.getToolType(event.actionIndex)
++        return tool != MotionEvent.TOOL_TYPE_STYLUS && tool != MotionEvent.TOOL_TYPE_ERASER
++    }
++
++    // Some firmware accepts openRawDrawing but only sends ordinary Android events.
++    // Keep the first stroke until the native reader proves that it works.
++    fun consumes(event: MotionEvent): Boolean {
++        if (helper == null || event.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) return false
++        if (receivedStroke) return true
++        when (event.actionMasked) {
++            MotionEvent.ACTION_DOWN -> probe = Path().apply { moveTo(event.x, event.y) }
++            MotionEvent.ACTION_MOVE ->
++                probe?.let { path ->
++                    for (i in 0 until event.historySize) path.lineTo(event.getHistoricalX(i), event.getHistoricalY(i))
++                    path.lineTo(event.x, event.y)
++                }
++            MotionEvent.ACTION_CANCEL -> probe = null
++            MotionEvent.ACTION_UP -> {
++                val path = probe ?: return true
++                probe = null
++                path.lineTo(event.x + 0.2f, event.y)
++                val session = generation
++                view.postDelayed({
++                    if (generation == session && !receivedStroke && view.isShown && brush() != null) {
++                        fallback(IllegalStateException("No raw pen stroke received"))
++                        commit(path)
++                        view.invalidate()
++                    }
++                }, 350)
++            }
++        }
++        return true
++    }
++
++    private inner class Input(
++        private val session: Int,
++    ) : RawInputCallback() {
++        override fun onRawDrawingTouchPointListReceived(list: TouchPointList?) {
++            val points = list?.points ?: return
++            val path = booxStroke(points) ?: return
++            view.post {
++                if (session == generation && view.isShown && brush() != null) {
++                    if (!receivedStroke) Log.i(TAG, "Raw stroke confirmed")
++                    receivedStroke = true
++                    probe = null
++                    commit(path)
++                    view.invalidate()
++                    Log.d(TAG, "Committed pen stroke")
++                }
++            }
++        }
++
++        override fun onBeginRawDrawing(
++            b: Boolean,
++            p: TouchPoint?,
++        ) {
++            if (generation == session) BooxDisplay.penDown = true
++        }
++
++        override fun onEndRawDrawing(
++            b: Boolean,
++            p: TouchPoint?,
++        ) {
++            if (generation == session) BooxDisplay.penDown = false
++        }
++
++        override fun onRawDrawingTouchPointMoveReceived(p: TouchPoint?) = Unit
++
++        override fun onBeginRawErasing(
++            b: Boolean,
++            p: TouchPoint?,
++        ) = Unit
++
++        override fun onEndRawErasing(
++            b: Boolean,
++            p: TouchPoint?,
++        ) = Unit
++
++        override fun onRawErasingTouchPointMoveReceived(p: TouchPoint?) = Unit
++
++        override fun onRawErasingTouchPointListReceived(list: TouchPointList?) = Unit
++    }
++
++    private companion object {
++        const val TAG = "BooxInk"
++    }
++}
++
++internal fun booxStroke(points: List<TouchPoint>): Path? {
++    if (points.isEmpty()) return null
++    val path = Path()
++    val first = points.first()
++    path.moveTo(first.x, first.y)
++    var dot = true
++    for (i in 1 until points.size) {
++        val p = points[i]
++        if (p.x != first.x || p.y != first.y) dot = false
++        path.lineTo(p.x, p.y)
++    }
++    if (dot) path.lineTo(first.x + 0.2f, first.y)
++    return path
++}
++
++// A visual-state callback guarantees the next draw includes the updated DOM.
++// Leave the panel unlocked through that draw, including the native answer row.
++internal class BooxRefreshWindow(
++    private val view: View,
++) {
++    var pending = false
++        private set
++    var epoch = 0L
++        private set
++
++    private val resume =
++        Runnable {
++            pending = false
++            view.invalidate()
++        }
++
++    fun begin() {
++        cancel()
++        pending = true
++        view.rootView.invalidate()
++        // Recovery for aborted loads and lost WebView callbacks.
++        view.postDelayed(resume, 1500L)
++    }
++
++    fun afterVisualUpdate(request: Long) {
++        if (!pending || request != epoch) return
++        view.rootView.invalidate()
++        view.postOnAnimation {
++            if (pending && request == epoch) {
++                view.removeCallbacks(resume)
++                view.postDelayed(resume, 120L)
++            }
++        }
++    }
++
++    fun cancel() {
++        epoch++
++        pending = false
++        view.removeCallbacks(resume)
++    }
++}
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/BooxInkButtons.kt b/AnkiDroid/src/main/java/com/ichi2/anki/BooxInkButtons.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..003dbef359f4e222a0a05b8269a31e511c56e179
+--- /dev/null
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/BooxInkButtons.kt
+@@ -0,0 +1,33 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.ichi2.anki
++
++import android.content.res.ColorStateList
++import android.graphics.Color
++import com.google.android.material.button.MaterialButton
++import com.ichi2.anki.settings.enums.DayTheme
++import com.ichi2.themes.Themes
++import kotlin.math.roundToInt
++
++internal fun MaterialButton.applyInkOutline() {
++    if (Themes.currentTheme != DayTheme.EINK) return
++
++    val ink = ColorStateList.valueOf(Color.BLACK)
++    backgroundTintList = ColorStateList.valueOf(Color.WHITE)
++    strokeColor = ink
++    strokeWidth =
++        resources.displayMetrics.density
++            .roundToInt()
++            .coerceAtLeast(1)
++    iconTint = ink
++    setTextColor(ink)
++}
++
++internal fun MaterialButton.applyInkStudyButton() {
++    if (Themes.currentTheme != DayTheme.EINK) return
++    backgroundTintList = null
++    setBackgroundResource(R.drawable.boox_study_button)
++    backgroundTintList = null
++    stateListAnimator = null
++    elevation = 0f
++    setTextColor(Color.BLACK)
++}
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt b/AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt
+index f0c50576e3667a932790699a87dbce63b2f138bf..712fe83103b0da4242a700f518f0448ab9ff7abd 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt
+@@ -530,6 +530,9 @@ open class DeckPicker :
+             }
+         }
+         enableToolbar()
++        if (Themes.currentTheme == DayTheme.EINK) {
++            findViewById<Toolbar>(R.id.toolbar).setBackgroundResource(R.drawable.boox_ink_toolbar)
++        }
+         // TODO This method is run on every activity recreation, which can happen often.
+         //  It seems that the original idea was for this to only run once, on app start.
+         //  This method triggers backups, sync, and may re-show dialogs
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/DeckPickerFloatingActionMenu.kt b/AnkiDroid/src/main/java/com/ichi2/anki/DeckPickerFloatingActionMenu.kt
+index 745577e851c9e55b0fe574c66f1e6e96ff0f2fd3..f9994fb6f3eb02728951efa3410211a594265fe9 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/DeckPickerFloatingActionMenu.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/DeckPickerFloatingActionMenu.kt
+@@ -6,18 +6,22 @@ package com.ichi2.anki
+ import android.animation.Animator
+ import android.content.Context
+ import android.content.res.ColorStateList
++import android.graphics.Color
+ import android.view.KeyEvent
+ import android.view.MotionEvent
+ import android.view.View
+ import android.widget.LinearLayout
++import androidx.annotation.AttrRes
+ import androidx.annotation.VisibleForTesting
+ import com.google.android.material.color.MaterialColors
+ import com.ichi2.anki.CollectionManager.TR
+ import com.ichi2.anki.common.android.animationEnabled
+ import com.ichi2.anki.databinding.ActivityHomescreenBinding
+ import com.ichi2.anki.databinding.IncludeFloatingAddButtonBinding
++import com.ichi2.anki.settings.enums.DayTheme
+ import com.ichi2.anki.ui.DoubleTapListener
+ import com.ichi2.anki.ui.internationalization.sentenceCase
++import com.ichi2.themes.Themes
+ import timber.log.Timber
+ 
+ class DeckPickerFloatingActionMenu(
+@@ -33,8 +37,12 @@ class DeckPickerFloatingActionMenu(
+     private val studyOptionsFrame: View? = homescreenBinding.studyoptionsFrame
+ 
+     // Colors values obtained from attributes
+-    private val fabNormalColor = MaterialColors.getColor(binding.fabMain, R.attr.fab_normal)
+-    private val fabPressedColor = MaterialColors.getColor(binding.fabMain, R.attr.fab_pressed)
++    private val fabNormalColor = fabColor(R.attr.fab_normal)
++    private val fabPressedColor = fabColor(R.attr.fab_pressed)
++
++    private fun fabColor(
++        @AttrRes attr: Int,
++    ): Int = if (Themes.currentTheme == DayTheme.EINK) Color.WHITE else MaterialColors.getColor(binding.fabMain, attr)
+ 
+     // Add Note Drawable Icon
+     private val addNoteIcon: Int = R.drawable.ic_add_note
+@@ -285,6 +293,7 @@ class DeckPickerFloatingActionMenu(
+         }
+ 
+     init {
++        binding.fabMain.applyInkOutline()
+         binding.fabMain.isExtended = false
+         binding.fabMain.setOnTouchListener(
+             object : DoubleTapListener(context) {
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/NavigationDrawerActivity.kt b/AnkiDroid/src/main/java/com/ichi2/anki/NavigationDrawerActivity.kt
+index fcb0c5e38fa47b1cbc566c9d1bc75d27acfca527..218e9f30f912bbce722198b95f27fa849f00e696 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/NavigationDrawerActivity.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/NavigationDrawerActivity.kt
+@@ -50,8 +50,10 @@ import com.ichi2.anki.common.destinations.toIntent
+ import com.ichi2.anki.common.preferences.sharedPrefs
+ import com.ichi2.anki.common.utils.android.HandlerUtils
+ import com.ichi2.anki.dialogs.help.HelpDialog
++import com.ichi2.anki.settings.enums.DayTheme
+ import com.ichi2.anki.utils.ext.showDialogFragment
+ import com.ichi2.anki.workarounds.FullDraggableContainerFix
++import com.ichi2.themes.Themes
+ import com.ichi2.utils.IntentUtil
+ import timber.log.Timber
+ import com.ichi2.anki.common.android.R as CommonR
+@@ -155,8 +157,12 @@ abstract class NavigationDrawerActivity(
+     protected fun initNavigationDrawer(mainView: View = findViewById(android.R.id.content)) {
+         // Create inherited navigation drawer layout here so that it can be used by parent class
+         drawerLayout = mainView.findViewById(R.id.drawer_layout)
+-        // set a custom shadow that overlays the main content when the drawer opens
+-        drawerLayout.setDrawerShadow(R.drawable.drawer_shadow, GravityCompat.START)
++        if (Themes.currentTheme == DayTheme.EINK) {
++            drawerLayout.setScrimColor(android.graphics.Color.TRANSPARENT)
++            drawerLayout.drawerElevation = 0f
++        } else {
++            drawerLayout.setDrawerShadow(R.drawable.drawer_shadow, GravityCompat.START)
++        }
+         // Force transparent status bar with primary dark color underlaid so that the drawer displays under status bar
+         window.statusBarColor = getColor(R.color.transparent)
+         drawerLayout.setStatusBarBackgroundColor(
+@@ -169,6 +175,7 @@ abstract class NavigationDrawerActivity(
+         // Setup toolbar and hamburger
+         navigationView =
+             drawerLayout.findViewById<NavigationView>(R.id.navdrawer_items_container).apply {
++                if (Themes.currentTheme == DayTheme.EINK) setBackgroundColor(android.graphics.Color.WHITE)
+                 setNavigationItemSelectedListener(this@NavigationDrawerActivity)
+                 menu.findItem(R.id.nav_decks)?.title = TR.actionsDecks()
+                 menu.findItem(R.id.nav_stats)?.title = TR.statisticsTitle()
+@@ -215,11 +222,11 @@ abstract class NavigationDrawerActivity(
+                 }
+             }
+         if (drawerLayout is ClosableDrawerLayout) {
+-            (drawerLayout as ClosableDrawerLayout).setAnimationEnabled(animationEnabled())
++            (drawerLayout as ClosableDrawerLayout).setAnimationEnabled(Themes.currentTheme != DayTheme.EINK)
+         } else {
+             Timber.w("Unexpected Drawer layout - could not modify navigation animation")
+         }
+-        drawerToggle.isDrawerSlideAnimationEnabled = animationEnabled()
++        drawerToggle.isDrawerSlideAnimationEnabled = animateDrawer()
+         drawerLayout.addDrawerListener(drawerToggle)
+ 
+         enablePostShortcut(this)
+@@ -473,12 +480,14 @@ abstract class NavigationDrawerActivity(
+         }
+     }
+ 
++    private fun animateDrawer(): Boolean = Themes.currentTheme != DayTheme.EINK && animationEnabled()
++
+     private fun openDrawer() {
+-        drawerLayout.openDrawer(GravityCompat.START, animationEnabled())
++        drawerLayout.openDrawer(GravityCompat.START, animateDrawer())
+     }
+ 
+     private fun closeDrawer() {
+-        drawerLayout.closeDrawer(GravityCompat.START, animationEnabled())
++        drawerLayout.closeDrawer(GravityCompat.START, animateDrawer())
+     }
+ 
+     override fun onKeyDown(
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/Reviewer.kt b/AnkiDroid/src/main/java/com/ichi2/anki/Reviewer.kt
+index bd00120241c15f04f844df1ad67bcad30759960c..5d959963c8b9f0bcdfc0b4d57c5713f3d3e40c7e 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/Reviewer.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/Reviewer.kt
+@@ -132,6 +132,7 @@ import com.ichi2.anki.snackbar.showSnackbar
+ import com.ichi2.anki.startup.ensureStorageIsReady
+ import com.ichi2.anki.ui.internationalization.sentenceCase
+ import com.ichi2.anki.ui.windows.reviewer.ReviewerFragment
++import com.ichi2.anki.ui.windows.reviewer.whiteboard.WhiteboardRepository
+ import com.ichi2.anki.utils.ext.cardStatsNoCardClean
+ import com.ichi2.anki.utils.ext.flag
+ import com.ichi2.anki.utils.ext.getLongOrNull
+@@ -256,6 +257,9 @@ open class Reviewer :
+         textBarLearn = findViewById(R.id.learn_number)
+         textBarReview = findViewById(R.id.review_number)
+         toolbar = findViewById(R.id.toolbar)
++        if (currentTheme == DayTheme.EINK) {
++            toolbar.setBackgroundResource(R.drawable.boox_ink_toolbar)
++        }
+         micToolBarLayer = findViewById(R.id.mic_tool_bar_layer)
+         processor = BindingMap(sharedPrefs(), ViewerCommand.entries, this)
+         setupEdgeToEdge()
+@@ -279,6 +283,10 @@ open class Reviewer :
+             else -> launchCatchingTask { answerTimer.resume() }
+         }
+         super.onResume()
++        whiteboard?.let {
++            syncStylusMode(it)
++            invalidateOptionsMenu()
++        }
+         if (typeAnswer?.autoFocusEditText() == true) {
+             answerField?.focusWithKeyboard()
+         }
+@@ -502,6 +510,7 @@ open class Reviewer :
+         }
+         findViewById<View>(R.id.top_bar).also { topBar ->
+             // in BUTTONS_ONLY, the counts bar sits at the top of the window
++            if (Themes.currentTheme == DayTheme.EINK) topBar.setBackgroundResource(R.drawable.boox_counts_bar)
+             val baseTopPadding = topBar.paddingTop
+             // top padding is added to stop the counts appearing inside rounded corners
+             // TODO: left padding could be used; but this screen is deprecated
+@@ -732,8 +741,6 @@ open class Reviewer :
+             val whiteboardVisibility = MetaDB.getWhiteboardVisibility(this, parentDid)
+             setWhiteboardEnabledState(true)
+             setWhiteboardVisibility(whiteboardVisibility)
+-            toggleStylus = MetaDB.getWhiteboardStylusState(this, parentDid)
+-            whiteboard!!.toggleStylus = toggleStylus
+         }
+ 
+         val isMicToolbarEnabled = MetaDB.getMicToolbarState(this, parentDid)
+@@ -860,7 +867,11 @@ open class Reviewer :
+                 Timber.i("Reviewer:: Stylus set to %b", !toggleStylus)
+                 toggleStylus = !toggleStylus
+                 whiteboard!!.toggleStylus = toggleStylus
+-                MetaDB.storeWhiteboardStylusState(this, parentDid, toggleStylus)
++                if (BooxDisplay.supported) {
++                    WhiteboardRepository(sharedPrefs()).stylusOnlyMode = toggleStylus
++                } else {
++                    MetaDB.storeWhiteboardStylusState(this, parentDid, toggleStylus)
++                }
+                 refreshActionBar()
+             }
+             R.id.action_toggle_whiteboard -> {
+@@ -1299,9 +1310,8 @@ open class Reviewer :
+             toggleWhiteboardIcon.setTitle(R.string.disable_whiteboard)
+             // Always allow "Disable Whiteboard", even if "Enable Whiteboard" is disabled
+             toggleWhiteboardIcon.isVisible = true
+-            if (!actionButtons.status.toggleStylusIsDisabled()) {
+-                toggleStylusIcon.isVisible = true
+-            }
++            toggleStylusIcon.isVisible =
++                WhiteboardRepository(sharedPrefs()).stylusModeAvailable && !actionButtons.status.toggleStylusIsDisabled()
+             if (!actionButtons.status.hideWhiteboardIsDisabled()) {
+                 hideWhiteboardIcon.isVisible = true
+             }
+@@ -1314,10 +1324,10 @@ open class Reviewer :
+             if (!actionButtons.status.whiteboardPenColorIsDisabled()) {
+                 changePenColorIcon.isVisible = true
+             }
+-            val whiteboardIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_gesture_white)!!.mutate()
++            val whiteboardIcon = ContextCompat.getDrawable(this, R.drawable.ic_gesture_white)!!.mutate()
+             val stylusIcon = ContextCompat.getDrawable(this, R.drawable.ic_gesture_stylus)!!.mutate()
+-            val whiteboardColorPaletteIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_color_lens_white_24dp)!!.mutate()
+-            val eraserIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_eraser)!!.mutate()
++            val whiteboardColorPaletteIcon = ContextCompat.getDrawable(this, R.drawable.ic_color_lens_white_24dp)!!.mutate()
++            val eraserIcon = ContextCompat.getDrawable(this, R.drawable.ic_eraser)!!.mutate()
+             if (showWhiteboard) {
+                 // "hide whiteboard" icon
+                 whiteboardIcon.alpha = Themes.ALPHA_ICON_ENABLED_LIGHT
+@@ -1544,14 +1554,19 @@ open class Reviewer :
+     }
+ 
+     override fun fillFlashcard() {
++        whiteboard?.boox?.pauseForCard()
+         super.fillFlashcard()
+         if (!isDisplayingAnswer && showWhiteboard && whiteboard != null) {
+             whiteboard!!.clear()
+         }
+     }
+ 
++    private val booxRefresh = BooxRefresh()
++
+     override fun onPageFinished(view: WebView) {
+         super.onPageFinished(view)
++        booxRefresh.onRendered(view, displayAnswer)
++        whiteboard?.boox?.cardReady(view)
+         onFlagChanged()
+         onMarkChanged()
+         if (!displayAnswer) {
+@@ -1991,12 +2006,25 @@ open class Reviewer :
+         return ByteArray(0)
+     }
+ 
++    private fun syncStylusMode(board: Whiteboard) {
++        val prefs = WhiteboardRepository(sharedPrefs())
++        toggleStylus =
++            when {
++                !prefs.stylusModeAvailable -> false
++                BooxDisplay.supported -> prefs.stylusOnlyMode
++                else -> MetaDB.getWhiteboardStylusState(this, parentDid)
++            }
++        board.toggleStylus = toggleStylus
++    }
++
+     private fun createWhiteboard() {
+         val whiteboard =
+             createInstance(this, true, this).also { whiteboard ->
+                 this.whiteboard = whiteboard
+             }
+ 
++        syncStylusMode(whiteboard)
++
+         // We use the pen color of the selected deck at the time the whiteboard is enabled.
+         // This is how all other whiteboard settings are
+         val whiteboardPenColor = MetaDB.getWhiteboardPenColor(this, parentDid).fromPreferences()
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/StudyOptionsFragment.kt b/AnkiDroid/src/main/java/com/ichi2/anki/StudyOptionsFragment.kt
+index 20eb6f92307d2236feb7e2310350805716c068e6..a8e7328a4efb98c28d1a1e02d48c9fcc1851238c 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/StudyOptionsFragment.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/StudyOptionsFragment.kt
+@@ -13,7 +13,6 @@ import android.view.MenuInflater
+ import android.view.MenuItem
+ import android.view.View
+ import android.view.ViewGroup
+-import android.widget.Button
+ import android.widget.TextView
+ import androidx.activity.result.ActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+@@ -36,6 +35,7 @@ import androidx.fragment.app.viewModels
+ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.lifecycleScope
+ import anki.collection.OpChanges
++import com.google.android.material.button.MaterialButton
+ import com.ichi2.anki.CollectionManager.TR
+ import com.ichi2.anki.backend.stripHTMLScriptAndStyleTags
+ import com.ichi2.anki.common.crashreporting.CrashReportService
+@@ -71,7 +71,7 @@ class StudyOptionsFragment :
+     internal val viewModel: StudyOptionsViewModel by viewModels()
+ 
+     private lateinit var deckInfoLayout: Group
+-    private lateinit var buttonStart: Button
++    private lateinit var buttonStart: MaterialButton
+     private lateinit var textDeckName: TextView
+     private lateinit var textDeckDescription: TextView
+     private lateinit var buryInfoLabel: TextView
+@@ -195,7 +195,8 @@ class StudyOptionsFragment :
+         studyOptionsView.findViewById<TextView>(R.id.studyoptions_review_count_label).text = TR.studyingToReview()
+         reviewBuryText = studyOptionsView.findViewById(R.id.studyoptions_review_bury)
+         buttonStart =
+-            studyOptionsView.findViewById<Button>(R.id.studyoptions_start).apply {
++            studyOptionsView.findViewById<MaterialButton>(R.id.studyoptions_start).apply {
++                applyInkStudyButton()
+                 setOnClickListener(buttonClickListener)
+             }
+         totalNewCardsCount = studyOptionsView.findViewById(R.id.studyoptions_total_new_count)
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/Whiteboard.kt b/AnkiDroid/src/main/java/com/ichi2/anki/Whiteboard.kt
+index c0b8329a194376b2d77f670ebe0a5bdfa4c39524..5ff60b25e7b3091bc4ad753a6464bb8e40b13314 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/Whiteboard.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/Whiteboard.kt
+@@ -72,7 +72,12 @@ class Whiteboard(
+     private var secondFingerWithinTapTolerance = false
+ 
+     var reviewerEraserModeIsToggledOn = false
+-    var toggleStylus = false
++    var toggleStylus: Boolean
++        get() = boox.stylusOnly
++        set(value) {
++            boox.stylusOnly = value
++        }
++
+     var isCurrentlyDrawing = false
+         private set
+ 
+@@ -99,7 +104,10 @@ class Whiteboard(
+      * @param event The motion event.
+      * @return True if the event was handled, false otherwise
+      */
+-    fun handleTouchEvent(event: MotionEvent): Boolean = handleDrawEvent(event) || handleMultiTouchEvent(event)
++    fun handleTouchEvent(event: MotionEvent): Boolean {
++        if (boox.blocksFinger(event)) return true
++        return boox.consumes(event) || handleDrawEvent(event) || handleMultiTouchEvent(event)
++    }
+ 
+     /**
+      * Handle motion events to draw using the touch screen. Only simple touch events are processed,
+@@ -116,9 +124,6 @@ class Whiteboard(
+             eraseTouchedStroke(event)
+             return true
+         }
+-        if (event.getToolType(event.actionIndex) != MotionEvent.TOOL_TYPE_STYLUS && toggleStylus) {
+-            return false
+-        }
+         return when (event.actionMasked) {
+             MotionEvent.ACTION_DOWN -> {
+                 if (event.buttonState == MotionEvent.BUTTON_STYLUS_PRIMARY) {
+@@ -617,4 +622,12 @@ class Whiteboard(
+             setOnClickListener { view: View -> onClick(view) }
+         }
+     }
++
++    internal val boox =
++        BooxInk(this, { if (reviewerEraserModeIsToggledOn || colorPalette.isShown) null else paint }) { stroke ->
++            val action = DrawPath(stroke, Paint(paint))
++            action.apply(canvas)
++            undo.add(action)
++            if (undo.size() == 1) ankiActivity.invalidateOptionsMenu()
++        }
+ }
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/preferences/BooxSearchPreference.kt b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/BooxSearchPreference.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..f6ddfe3700d68f0dd0e90e48e2adbdff78c1c391
+--- /dev/null
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/BooxSearchPreference.kt
+@@ -0,0 +1,33 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.ichi2.anki.preferences
++
++import android.content.Context
++import android.graphics.Color
++import android.util.AttributeSet
++import android.view.View
++import androidx.cardview.widget.CardView
++import androidx.preference.PreferenceViewHolder
++import com.bytehamster.lib.preferencesearch.SearchPreference
++import com.ichi2.anki.R
++import com.ichi2.anki.settings.enums.DayTheme
++import com.ichi2.themes.Themes
++
++class BooxSearchPreference(
++    context: Context,
++    attrs: AttributeSet,
++) : SearchPreference(context, attrs) {
++    override fun onBindViewHolder(holder: PreferenceViewHolder) {
++        super.onBindViewHolder(holder)
++        holder.itemView.applyBooxSearchOutline()
++    }
++}
++
++internal fun View.applyBooxSearchOutline() {
++    if (Themes.currentTheme != DayTheme.EINK) return
++    findViewById<CardView>(com.bytehamster.lib.preferencesearch.R.id.search_card)?.apply {
++        cardElevation = 0f
++        setCardBackgroundColor(Color.WHITE)
++        // The library card centers foregrounds vertically. Draw on its full-size content instead.
++        getChildAt(0)?.setBackgroundResource(R.drawable.boox_search_outline)
++    }
++}
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/preferences/BooxSettingsFragment.kt b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/BooxSettingsFragment.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3192c9c341655ed59aab5e5b2323121df0b7436
+--- /dev/null
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/BooxSettingsFragment.kt
+@@ -0,0 +1,28 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++package com.ichi2.anki.preferences
++
++import androidx.preference.Preference
++import com.ichi2.anki.BuildConfig
++import com.ichi2.anki.R
++
++class BooxSettingsFragment : SettingsFragment() {
++    override val preferenceResource: Int
++        get() = R.xml.preferences_boox
++    override val analyticsScreenNameConstant: String
++        get() = "prefs.boox"
++
++    override fun initSubscreen() {
++        preferenceScreen.addPreference(
++            Preference(requireContext()).apply {
++                isSelectable = false
++                isPersistent = false
++                title = getString(R.string.boox_version, BuildConfig.VERSION_NAME.removeSuffix("-debug"), BOOX_REVISION)
++            },
++        )
++    }
++
++    private companion object {
++        const val BOOX_REVISION = 8
++    }
++}
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/preferences/HeaderFragment.kt b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/HeaderFragment.kt
+index db7e73828b80380daf1ecc1d32c217368fa88cd8..c3f51fcaaada977c2e8f49ff042b015c258af946 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/preferences/HeaderFragment.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/HeaderFragment.kt
+@@ -96,6 +96,7 @@ class HeaderFragment : SettingsFragment() {
+ 
+                 index(R.xml.preferences_general)
+                 index(R.xml.preferences_reviewing)
++                index(R.xml.preferences_boox)
+                 index(R.xml.preferences_sync)
+                 index(R.xml.preferences_custom_sync_server)
+                     .addBreadcrumb(R.string.pref_cat_sync)
+@@ -237,6 +238,7 @@ class HeaderFragment : SettingsFragment() {
+             when (fragment) {
+                 is GeneralSettingsFragment -> R.string.pref_general_screen_key
+                 is ReviewingSettingsFragment -> R.string.pref_reviewing_screen_key
++                is BooxSettingsFragment -> R.string.pref_boox_screen_key
+                 is SyncSettingsFragment, is CustomSyncServerSettingsFragment -> R.string.pref_sync_screen_key
+                 is NotificationsSettingsFragment -> R.string.pref_notifications_screen_key
+                 is ScheduleRemindersFragment -> R.string.pref_review_reminders_screen_key
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/preferences/Preferences.kt b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/Preferences.kt
+index 8fb8165f8656dc20b5caa81be8449ca34c943010..c6897693a8a18e7938cc00dbefd64871172152c1 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/preferences/Preferences.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/Preferences.kt
+@@ -9,6 +9,7 @@ package com.ichi2.anki.preferences
+ 
+ import android.content.Context
+ import android.content.Intent
++import android.graphics.Color
+ import android.os.Bundle
+ import android.view.View
+ import androidx.activity.OnBackPressedCallback
+@@ -39,7 +40,9 @@ import com.ichi2.anki.common.annotations.LegacyNotifications
+ import com.ichi2.anki.common.utils.android.getResFromAttr
+ import com.ichi2.anki.preferences.HeaderFragment.Companion.getHeaderKeyForFragment
+ import com.ichi2.anki.reviewreminders.ScheduleRemindersFragment
++import com.ichi2.anki.settings.enums.DayTheme
+ import com.ichi2.anki.utils.isWindowCompact
++import com.ichi2.themes.Themes
+ import com.ichi2.utils.FragmentFactoryUtils
+ import timber.log.Timber
+ import kotlin.reflect.KClass
+@@ -80,6 +83,9 @@ class PreferencesFragment :
+             loadInitialSubscreen()
+         }
+ 
++        if (Themes.currentTheme == DayTheme.EINK) {
++            view.findViewById<View>(R.id.divider)?.setBackgroundColor(Color.BLACK)
++        }
+         setupBigScreenLayout()
+     }
+ 
+@@ -249,6 +255,7 @@ class PreferencesActivity :
+                     savedInstanceState: Bundle?,
+                 ) {
+                     if (f !is SearchPreferenceFragment) return
++                    v.applyBooxSearchOutline()
+                     val recyclerView = v.findViewById<RecyclerView>(com.bytehamster.lib.preferencesearch.R.id.list)
+                     ViewCompat.setOnApplyWindowInsetsListener(recyclerView) { view, insets ->
+                         val bars =
+@@ -261,7 +268,7 @@ class PreferencesActivity :
+                     }
+                 }
+             },
+-            false,
++            true,
+         )
+     }
+ 
+@@ -307,6 +314,7 @@ fun getFragmentFromXmlRes(
+     when (screen) {
+         R.xml.preferences_general -> GeneralSettingsFragment()
+         R.xml.preferences_reviewing -> ReviewingSettingsFragment()
++        R.xml.preferences_boox -> BooxSettingsFragment()
+         R.xml.preferences_sync -> SyncSettingsFragment()
+         R.xml.preferences_backup_limits -> BackupLimitsSettingsFragment()
+         R.xml.preferences_custom_sync_server -> CustomSyncServerSettingsFragment()
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/previewer/CardViewerFragment.kt b/AnkiDroid/src/main/java/com/ichi2/anki/previewer/CardViewerFragment.kt
+index f312b37031f5cc8c16a029134d6add9e29ea44cc..a6bd5867bc30317c4d22fc795ea3ba3d57200f10 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/previewer/CardViewerFragment.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/previewer/CardViewerFragment.kt
+@@ -149,10 +149,14 @@ abstract class CardViewerFragment(
+         setupWebView(savedInstanceState)
+         setupErrorListeners()
+         viewModel.eval.collectIn(lifecycleScope) { eval ->
+-            webViewLayout.evaluateJavascript(eval)
++            evaluateCardScript(eval)
+         }
+     }
+ 
++    protected open fun evaluateCardScript(script: String) {
++        webViewLayout.evaluateJavascript(script)
++    }
++
+     override fun onStart() {
+         super.onStart()
+         // A subclass may call requireActivity().finish() to abort setup so skip viewModel access here
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/reviewer/EaseButton.kt b/AnkiDroid/src/main/java/com/ichi2/anki/reviewer/EaseButton.kt
+index 756c30846058d110718a612943f3c623520d70aa..fd0fa3ca799726ca4d12db6cf66fd926449904f7 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/reviewer/EaseButton.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/reviewer/EaseButton.kt
+@@ -12,6 +12,8 @@ import androidx.core.view.isVisible
+ import anki.scheduler.CardAnswer.Rating
+ import com.ichi2.anki.AbstractFlashcardViewer
+ import com.ichi2.anki.common.utils.annotation.KotlinCleanup
++import com.ichi2.anki.settings.enums.DayTheme
++import com.ichi2.themes.Themes
+ 
+ /**
+  * The UI of an ease button
+@@ -26,6 +28,8 @@ class EaseButton(
+     private val easeTextView: TextView,
+     private val easeTimeView: TextView,
+ ) {
++    private var label = easeTextView.text
++
+     var height: Int
+         get() = layout.layoutParams.height
+         set(value) {
+@@ -57,6 +61,13 @@ class EaseButton(
+ 
+     fun setColor(color: Int) {
+         layout.setBackgroundResource(color)
++        if (Themes.currentTheme == DayTheme.EINK) {
++            easeTextView.text = "${rating.number + 1}  $label"
++            easeTextView.paint.isFakeBoldText = true
++            val ink = android.graphics.Color.BLACK
++            easeTextView.setTextColor(ink)
++            easeTimeView.setTextColor(ink)
++        }
+     }
+ 
+     fun setListeners(easeHandler: AbstractFlashcardViewer.SelectEaseHandler) {
+@@ -126,9 +137,10 @@ class EaseButton(
+         @StringRes easeStringRes: Int,
+     ) {
+         layout.visibility = View.VISIBLE
+-        layout.setBackgroundResource(backgroundColor)
+-        easeTextView.setText(easeStringRes)
++        label = layout.context.getString(easeStringRes)
++        easeTextView.text = label
+         easeTextView.setTextColor(textColor)
+         easeTimeView.setTextColor(textColor)
++        setColor(backgroundColor)
+     }
+ }
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/settings/Prefs.kt b/AnkiDroid/src/main/java/com/ichi2/anki/settings/Prefs.kt
+index e8c089a9012eae40107a5577a9c84f4d4ab4b0a9..2f58fbbd2e66948d8d532d7abd833690c3a1a7f4 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/settings/Prefs.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/settings/Prefs.kt
+@@ -366,8 +366,8 @@ open class PrefsRepository(
+ 
+     //region Appearance
+ 
+-    var appTheme: AppTheme by enumPref(R.string.app_theme_key, AppTheme.FOLLOW_SYSTEM)
+-    var dayTheme: DayTheme by enumPref(R.string.day_theme_key, DayTheme.LIGHT)
++    var appTheme: AppTheme by enumPref(R.string.app_theme_key, AppTheme.DAY)
++    var dayTheme: DayTheme by enumPref(R.string.day_theme_key, DayTheme.EINK)
+     var nightTheme: NightTheme by enumPref(R.string.night_theme_key, NightTheme.BLACK)
+ 
+     //endregion
+@@ -387,7 +387,7 @@ open class PrefsRepository(
+ 
+     val answerButtonsSize: Int by intPref(R.string.answer_button_size_preference, 100)
+     val cardZoom: Int by intPref(R.string.card_zoom_preference, 100)
+-    override val removeAppAnimations by booleanPref(R.string.safe_display_key, defaultValue = false)
++    override val removeAppAnimations by booleanPref(R.string.safe_display_key, defaultValue = true)
+ 
+     // **************************************** Advanced **************************************** //
+ 
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/AnswerAreaView.kt b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/AnswerAreaView.kt
+index d517a8c758b3404c322705a6f3c4d02bf20658b8..79d6950e81cc40cfe366f600681eb449bb90e827 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/AnswerAreaView.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/AnswerAreaView.kt
+@@ -3,12 +3,17 @@
+ package com.ichi2.anki.ui.windows.reviewer
+ 
+ import android.content.Context
++import android.content.res.ColorStateList
++import android.graphics.Color
+ import android.util.AttributeSet
+ import android.view.LayoutInflater
+ import android.widget.FrameLayout
+ import androidx.core.view.updateLayoutParams
+ import anki.scheduler.CardAnswer.Rating
++import com.ichi2.anki.applyInkOutline
+ import com.ichi2.anki.databinding.ViewAnswerAreaBinding
++import com.ichi2.anki.settings.enums.DayTheme
++import com.ichi2.themes.Themes
+ 
+ class AnswerAreaView : FrameLayout {
+     constructor(context: Context) : this(context, null)
+@@ -17,6 +22,18 @@ class AnswerAreaView : FrameLayout {
+ 
+     private val binding = ViewAnswerAreaBinding.inflate(LayoutInflater.from(context), this)
+ 
++    init {
++        if (Themes.currentTheme == DayTheme.EINK) {
++            with(binding) {
++                showAnswerButton.applyInkOutline()
++                for (button in listOf(showAnswerButton, againButton, hardButton, goodButton, easyButton)) {
++                    button.rippleColor = ColorStateList.valueOf(Color.TRANSPARENT)
++                    button.stateListAnimator = null
++                }
++            }
++        }
++    }
++
+     fun setButtonListeners(
+         onRatingClicked: (Rating) -> Unit,
+         onShowAnswerClicked: () -> Unit,
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/AnswerButton.kt b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/AnswerButton.kt
+index 0fe544b90c0153012d085cd233edab6ea1f6811d..3a890f8bcdb29c8ca9ee8587a83d15daf4c06644 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/AnswerButton.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/AnswerButton.kt
+@@ -9,7 +9,9 @@ import androidx.core.text.buildSpannedString
+ import androidx.core.text.inSpans
+ import com.google.android.material.button.MaterialButton
+ import com.ichi2.anki.R
++import com.ichi2.anki.settings.enums.DayTheme
+ import com.ichi2.anki.utils.ext.usingStyledAttributes
++import com.ichi2.themes.Themes
+ 
+ class AnswerButton : MaterialButton {
+     private val easeName: String
+@@ -17,13 +19,34 @@ class AnswerButton : MaterialButton {
+     constructor(context: Context) : this(context, null)
+     constructor(context: Context, attrs: AttributeSet?) : this(context, attrs, com.google.android.material.R.attr.materialButtonStyle)
+     constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr) {
+-        easeName =
++        val label =
+             context.usingStyledAttributes(attrs, R.styleable.AnswerButton) {
+                 requireNotNull(getString(R.styleable.AnswerButton_easeName)) {
+                     "app:easeName value not set"
+                 }
+             }
+ 
++        val number =
++            when (id) {
++                R.id.again_button -> 1
++                R.id.hard_button -> 2
++                R.id.good_button -> 3
++                R.id.easy_button -> 4
++                else -> null
++            }
++        easeName =
++            if (Themes.currentTheme == DayTheme.EINK && number != null) {
++                strokeColor =
++                    android.content.res.ColorStateList
++                        .valueOf(android.graphics.Color.BLACK)
++                strokeWidth = (2 * resources.displayMetrics.density).toInt()
++                stateListAnimator = null
++                paint.isFakeBoldText = true
++                "$number  $label"
++            } else {
++                label
++            }
++
+         val nextTime =
+             context.usingStyledAttributes(attrs, R.styleable.AnswerButton) {
+                 getString(R.styleable.AnswerButton_nextTime)
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/ReviewerFragment.kt b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/ReviewerFragment.kt
+index fe88b4f60cd5dd7b54d31a564f9a4434f055443a..0ed68bbf858ccf9024207ddb0c4ef7e5a8eb4055 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/ReviewerFragment.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/ReviewerFragment.kt
+@@ -38,6 +38,7 @@ import androidx.lifecycle.flowWithLifecycle
+ import androidx.lifecycle.lifecycleScope
+ import androidx.lifecycle.repeatOnLifecycle
+ import anki.scheduler.CardAnswer.Rating
++import com.ichi2.anki.BooxRefresh
+ import com.ichi2.anki.CollectionManager
+ import com.ichi2.anki.DispatchKeyEventListener
+ import com.ichi2.anki.Flag
+@@ -65,6 +66,7 @@ import com.ichi2.anki.scheduling.ForgetCardsDialog
+ import com.ichi2.anki.scheduling.SetDueDateDialog
+ import com.ichi2.anki.scheduling.registerOnForgetHandler
+ import com.ichi2.anki.settings.Prefs
++import com.ichi2.anki.settings.enums.DayTheme
+ import com.ichi2.anki.settings.enums.FrameStyle
+ import com.ichi2.anki.settings.enums.HideSystemBars
+ import com.ichi2.anki.settings.enums.ToolbarPosition
+@@ -484,7 +486,11 @@ class ReviewerFragment :
+ 
+     private fun setupToolbarPosition() {
+         when (Prefs.toolbarPosition) {
+-            ToolbarPosition.TOP -> return
++            ToolbarPosition.TOP -> {
++                if (Themes.currentTheme == DayTheme.EINK) {
++                    binding.toolsLayout.setBackgroundResource(R.drawable.boox_ink_toolbar)
++                }
++            }
+             ToolbarPosition.NONE -> binding.toolsLayout.isVisible = false
+             ToolbarPosition.BOTTOM -> {
+                 binding.mainLayout.removeView(binding.toolsLayout)
+@@ -674,6 +680,21 @@ class ReviewerFragment :
+ 
+     override fun onCreateWebChromeClient(): CardViewerWebChromeClient = ReviewerWebChromeClient()
+ 
++    override fun evaluateCardScript(script: String) {
++        val ink = whiteboardFragment?.booxInk
++        if (ink == null || !ink.stylusOnly || !(script.startsWith("_showQuestion(") || script.startsWith("_showAnswer("))) {
++            super.evaluateCardScript(script)
++            return
++        }
++        ink.pauseForCard()
++        val epoch = ink.refreshEpoch
++        webViewLayout.evaluateForVisualUpdate(script) {
++            if (ink.refreshEpoch == epoch) ink.cardReady(it)
++        }
++    }
++
++    private val booxRefresh = BooxRefresh()
++
+     private inner class ReviewerWebViewClient(
+         savedInstanceState: Bundle?,
+     ) : CardViewerWebViewClient(savedInstanceState) {
+@@ -766,6 +787,7 @@ class ReviewerFragment :
+                 val script = """document.body.style.zoom = `$scale`;"""
+                 view?.evaluateJavascript(script, null)
+             }
++            if (view != null) booxRefresh.onRendered(view, viewModel.showingAnswer.value)
+         }
+     }
+ 
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardFragment.kt b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardFragment.kt
+index e81b7723847ca3e66cfbe75a30dedd2c9e122382..1dbe281f2bc1dc9405c6a2f3f0ec58d5c33c7fcd 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardFragment.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardFragment.kt
+@@ -126,6 +126,11 @@ class WhiteboardFragment :
+         viewModel.isDrawing.value = drawing
+     }
+ 
++    override fun onResume() {
++        super.onResume()
++        viewModel.isStylusOnlyMode.value = WhiteboardRepository(sharedPrefs()).stylusOnlyMode
++    }
++
+     private fun setupUI() {
+         val toolbar = binding.whiteboardToolbar
+ 
+@@ -133,7 +138,10 @@ class WhiteboardFragment :
+             val popupMenu = PopupMenu(requireContext(), toolbar.overflowButton)
+             requireActivity().menuInflater.inflate(R.menu.whiteboard, popupMenu.menu)
+             with(popupMenu.menu) {
+-                findItem(R.id.action_toggle_stylus).isChecked = viewModel.isStylusOnlyMode.value
++                findItem(R.id.action_toggle_stylus).apply {
++                    isVisible = WhiteboardRepository(sharedPrefs()).stylusModeAvailable
++                    isChecked = viewModel.isStylusOnlyMode.value
++                }
+                 (this as? MenuBuilder)?.setOptionalIconsVisible(true)
+                 context?.increaseHorizontalPaddingOfMenuIcons(this)
+ 
+@@ -470,7 +478,12 @@ class WhiteboardFragment :
+         binding.whiteboardView.setOnScrollByListener(listener)
+     }
+ 
+-    fun resetCanvas() = viewModel.reset()
++    fun resetCanvas() {
++        booxInk?.pauseForCard()
++        viewModel.reset()
++    }
++
++    internal val booxInk get() = if (view == null) null else binding.whiteboardView.boox
+ 
+     /**
+      * @return whether the whiteboard is completely empty, including the undo and redo stacks.
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardRepository.kt b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardRepository.kt
+index 472d5f619f6de0951da790762f580f2458ec31f9..8aefc10eec7bf402ce71e1670a3813e75e1bb4f4 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardRepository.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardRepository.kt
+@@ -5,6 +5,7 @@ package com.ichi2.anki.ui.windows.reviewer.whiteboard
+ import android.content.SharedPreferences
+ import android.graphics.Color
+ import androidx.core.content.edit
++import com.ichi2.anki.BooxDisplay
+ import com.ichi2.utils.toRGBAHex
+ 
+ /**
+@@ -70,8 +71,11 @@ class WhiteboardRepository(
+         }
+         set(value) = sharedPreferences.edit { putString(KEY_ERASER_MODE, value.name) }
+ 
++    val stylusModeAvailable: Boolean
++        get() = sharedPreferences.getBoolean("booxRawPen", true)
++
+     var stylusOnlyMode: Boolean
+-        get() = sharedPreferences.getBoolean(KEY_STYLUS_ONLY_MODE, false)
++        get() = stylusModeAvailable && sharedPreferences.getBoolean(KEY_STYLUS_ONLY_MODE, BooxDisplay.supported)
+         set(value) = sharedPreferences.edit { putBoolean(KEY_STYLUS_ONLY_MODE, value) }
+ 
+     var toolbarAlignment: ToolbarAlignment
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardView.kt b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardView.kt
+index 3ffd73d5ced76af9aa213dc205393efd4db55ae3..ae425e14d86a47768a39d8f4ca164923046a5675 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardView.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/whiteboard/WhiteboardView.kt
+@@ -15,6 +15,7 @@ import android.view.MotionEvent
+ import android.view.View
+ import android.view.ViewConfiguration
+ import androidx.core.graphics.createBitmap
++import com.ichi2.anki.BooxInk
+ import com.ichi2.anki.R
+ import com.ichi2.anki.ui.windows.reviewer.whiteboard.SmoothPath.Companion.drawPath
+ import timber.log.Timber
+@@ -32,7 +33,11 @@ class WhiteboardView : View {
+     var onEraseGestureEnd: (() -> Unit)? = null
+     var isEraserActive: Boolean = false
+     var eraserMode: EraserMode = EraserMode.INK
+-    var isStylusOnlyMode: Boolean = false
++    var isStylusOnlyMode: Boolean
++        get() = boox.stylusOnly
++        set(value) {
++            boox.stylusOnly = value
++        }
+ 
+     private val currentPath = SmoothPath()
+     private val currentPaint =
+@@ -47,6 +52,10 @@ class WhiteboardView : View {
+         Paint(currentPaint).apply {
+             color = context.getColor(R.color.whiteboard_eraser)
+         }
++    internal val boox =
++        BooxInk(this, { if (isEraserActive) null else currentPaint }, R.id.whiteboard_toolbar) {
++            onNewPath?.invoke(it)
++        }
+     private var history: List<DrawingAction> = emptyList()
+     private lateinit var bufferCanvas: Canvas
+     private lateinit var bufferBitmap: Bitmap
+@@ -111,6 +120,7 @@ class WhiteboardView : View {
+      * Ignores finger input if stylus-only mode is enabled.
+      */
+     override fun onTouchEvent(event: MotionEvent): Boolean {
++        if (boox.blocksFinger(event) || boox.consumes(event)) return true
+         if (event.pointerCount >= 2) {
+             isDrawing = false
+             currentPath.reset()
+@@ -119,10 +129,6 @@ class WhiteboardView : View {
+             return multiTouchDetector.onTouchEvent(event)
+         }
+ 
+-        if (isStylusOnlyMode && event.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) {
+-            return false
+-        }
+-
+         val touchX = event.x
+         val touchY = event.y
+         val isPathEraser = isEraserActive && eraserMode == EraserMode.STROKE
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/workarounds/ClosableDrawerLayout.kt b/AnkiDroid/src/main/java/com/ichi2/anki/workarounds/ClosableDrawerLayout.kt
+index 55c231731eb3d211341526e6d736eb293b086f9e..b8761357daeb3c0105aa7ef977652c2337235bfb 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/workarounds/ClosableDrawerLayout.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/workarounds/ClosableDrawerLayout.kt
+@@ -7,6 +7,7 @@ package androidx.drawerlayout.widget
+ 
+ import android.content.Context
+ import android.util.AttributeSet
++import androidx.core.view.GravityCompat
+ 
+ class ClosableDrawerLayout : DrawerLayout {
+     private var animationEnabled = true
+@@ -21,12 +22,11 @@ class ClosableDrawerLayout : DrawerLayout {
+ 
+     // This is called internally (onTouchEvent outside the control will close it), so we need it here
+     public override fun closeDrawers(peekingOnly: Boolean) {
+-        // TODO: This fails due to #7344 - tapping on the left side partially opens the menu and blocks the UI
+-        // permanently. I didn't work too hard on resolving this, but it didn't seem like a simple fix.
+-
+-        // if (!mAnimationEnabled) {
+-        //     closeDrawer(GravityCompat.START, false);
+-        // }
++        // Leave partial edge peeks to DrawerLayout so its drag state is reset normally.
++        if (!animationEnabled && !peekingOnly && isDrawerOpen(GravityCompat.START)) {
++            closeDrawer(GravityCompat.START, false)
++            return
++        }
+         super.closeDrawers(peekingOnly)
+     }
+ }
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/workarounds/SafeWebViewLayout.kt b/AnkiDroid/src/main/java/com/ichi2/anki/workarounds/SafeWebViewLayout.kt
+index 60b839172e5f2021cb6043b895592d141ef50371..75ae76f04e72174c3376e8001c49a9684c800ab5 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/workarounds/SafeWebViewLayout.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/workarounds/SafeWebViewLayout.kt
+@@ -79,6 +79,17 @@ open class SafeWebViewLayout :
+         webView.webChromeClient = webChromeClient
+     }
+ 
++    @MainThread
++    internal fun evaluateForVisualUpdate(
++        script: String,
++        onEvaluated: (WebView) -> Unit,
++    ) {
++        val target = webView
++        evaluateJavascript(script) {
++            if (target === webView && target.isAttachedToWindow) onEvaluated(target)
++        }
++    }
++
+     @MainThread
+     fun evaluateJavascript(
+         script: String,
+diff --git a/AnkiDroid/src/main/java/com/ichi2/themes/Themes.kt b/AnkiDroid/src/main/java/com/ichi2/themes/Themes.kt
+index c85e15cdd4fb90ed30d4451abbcee198ec3cb73c..51cb97a7dfe2a346b22498afcf54f94866d263d5 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/themes/Themes.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/themes/Themes.kt
+@@ -33,7 +33,7 @@ object Themes {
+     const val ALPHA_ICON_ENABLED_LIGHT = 255 // 100%
+     const val ALPHA_ICON_DISABLED_LIGHT = 76 // 31%
+ 
+-    var currentTheme: Theme = DayTheme.LIGHT
++    var currentTheme: Theme = DayTheme.EINK
+     val isNightTheme: Boolean get() = currentTheme is NightTheme
+ 
+     fun setTheme(context: Context) {
+diff --git a/AnkiDroid/src/main/res/color/text_color_secondary_eink.xml b/AnkiDroid/src/main/res/color/text_color_secondary_eink.xml
+index 1ff571195d32f2f853d9149e4fa05c77136fee6b..96764cb8db340b3f05aa13100c9570a5f961f7ea 100644
+--- a/AnkiDroid/src/main/res/color/text_color_secondary_eink.xml
++++ b/AnkiDroid/src/main/res/color/text_color_secondary_eink.xml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <selector xmlns:android="http://schemas.android.com/apk/res/android" >
+     <item android:state_enabled="false" android:color="#8f8f8f"/>
+-    <item android:color="@color/material_grey_800"/>
++    <item android:color="@android:color/black"/>
+ </selector>
+diff --git a/AnkiDroid/src/main/res/drawable/boox_blank_icon.xml b/AnkiDroid/src/main/res/drawable/boox_blank_icon.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..43e4963243d013d2e19ba8d877f5454a50e86850
+--- /dev/null
++++ b/AnkiDroid/src/main/res/drawable/boox_blank_icon.xml
+@@ -0,0 +1,4 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
++    <path android:fillColor="@android:color/transparent" android:pathData="M0,0h48v48h-48z"/>
++</vector>
+diff --git a/AnkiDroid/src/main/res/drawable/boox_counts_bar.xml b/AnkiDroid/src/main/res/drawable/boox_counts_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a2bd5573dae19b9c24bb456ee677779ea739a80
+--- /dev/null
++++ b/AnkiDroid/src/main/res/drawable/boox_counts_bar.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:drawable="@color/black" />
++    <item android:bottom="1dp" android:drawable="@color/white" />
++</layer-list>
+diff --git a/AnkiDroid/src/main/res/drawable/boox_ink_toolbar.xml b/AnkiDroid/src/main/res/drawable/boox_ink_toolbar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..888446b24ac9485f849b193c29bc3b79243ef25c
+--- /dev/null
++++ b/AnkiDroid/src/main/res/drawable/boox_ink_toolbar.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <solid android:color="@color/white" />
++    <stroke android:width="1dp" android:color="@color/black" />
++</shape>
+diff --git a/AnkiDroid/src/main/res/drawable/boox_launcher_ink.xml b/AnkiDroid/src/main/res/drawable/boox_launcher_ink.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..1dc0275b8e5e1572c889b73620a2b3564df4a85f
+--- /dev/null
++++ b/AnkiDroid/src/main/res/drawable/boox_launcher_ink.xml
+@@ -0,0 +1,15 @@
++<!-- Adapted from AnkiDroid's ic_launcher_monochrome and ic_launcher_foreground.
++     Retain the original seven text strokes and the outer five-point star. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="108dp" android:height="108dp"
++    android:viewportWidth="288" android:viewportHeight="288">
++    <group android:translateX="78.72" android:translateY="78.72"
++        android:scaleX="0.68" android:scaleY="0.68">
++        <path android:strokeColor="#FF000000" android:strokeWidth="10"
++            android:pathData="M22,5 H170 Q187,5 187,22 V170 Q187,187 170,187 H22 Q5,187 5,170 V22 Q5,5 22,5 Z" />
++        <path android:fillColor="#FF000000" android:strokeColor="#FF000000" android:strokeWidth="2"
++            android:pathData="M37.831,108.207l30.617,0l0,7.133l-30.617,0z M37.831,131.194l19.769,0l0,7.133l-19.769,0z M37.831,152.754l54.969,0l0,7.133l-54.969,0z M37.831,29.497l106.448,0l0,7.133l-106.448,0z M37.831,50.225l23.609,0l0,7.133l-23.609,0z M73.76,50.225l35.84,0l0,7.133l-35.84,0z M37.831,71.786l46.649,0l0,7.133l-46.649,0z" />
++        <path android:fillColor="#FF000000"
++            android:pathData="m112.56,66.943c-0.8,0 -1.68,0.08 -2.48,0.32 -3.36,1.12 -5.04,4.32 -5.84,7.28 -0.8,2.96 -0.96,6.24 -1.04,9.52 -0.08,3.28 -0.16,6.64 -0.4,9.36 -0.24,2.72 -0.96,4.72 -1.36,5.28 -0.4,0.56 -2.16,1.84 -4.64,2.88 -2.48,1.12 -5.6,2.16 -8.72,3.28 -3.12,1.12 -6.16,2.32 -8.8,3.92 -2.56,1.6 -5.12,4.16 -5.12,7.76 0,3.6 2.48,6.08 5.12,7.76 2.64,1.68 5.6,2.8 8.72,4 3.12,1.12 6.24,2.16 8.72,3.28 2.48,1.12 4.24,2.32 4.64,2.88 0.4,0.56 1.04,2.64 1.28,5.36 0.24,2.72 0.32,6 0.4,9.36 0.08,3.28 0.32,6.56 1.04,9.52 0.72,2.96 2.4,6.16 5.76,7.28 3.36,1.12 6.56,-0.48 8.96,-2.48 2.4,-2 4.48,-4.48 6.48,-7.04 2,-2.56 4,-5.28 5.84,-7.28 1.84,-2 3.52,-3.36 4.24,-3.52 0.64,-0.24 2.8,-0.16 5.44,0.4 2.64,0.56 5.84,1.6 8.96,2.48 3.2,0.88 6.32,1.76 9.36,1.92 3.04,0.16 6.56,-0.4 8.72,-3.28 2.08,-2.88 1.6,-6.4 0.48,-9.28 -1.12,-2.88 -2.88,-5.6 -4.72,-8.32 -1.84,-2.72 -3.76,-5.44 -5.12,-7.76 -1.36,-2.32 -2.08,-4.4 -2.08,-5.12 0,-0.8 0.88,-3.2 2.64,-5.92 1.68,-2.72 4,-5.84 6,-8.88 1.6,-2.4 2.96,-4.88 3.84,-7.36 0.8,-2.56 1.04,-5.68 -0.8,-8.24 -2.08,-2.88 -5.6,-3.44 -8.72,-3.28 -3.04,0.16 -6.24,1.04 -9.44,1.92 -3.2,0.88 -6.32,1.92 -8.96,2.48 -2.64,0.56 -4.8,0.56 -5.44,0.4 -0.64,-0.16 -2.4,-1.52 -4.24,-3.52 -1.84,-2.08 -3.76,-4.72 -5.76,-7.36 -2,-2.64 -4.08,-5.12 -6.48,-7.12 -1.84,-1.52 -4.08,-2.8 -6.48,-2.88z" />
++    </group>
++</vector>
+diff --git a/AnkiDroid/src/main/res/drawable/boox_launcher_paper.xml b/AnkiDroid/src/main/res/drawable/boox_launcher_paper.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..02ad7dae9e405386f49d9518f363cbe71fd911e1
+--- /dev/null
++++ b/AnkiDroid/src/main/res/drawable/boox_launcher_paper.xml
+@@ -0,0 +1,4 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <solid android:color="@android:color/white" />
++    <corners android:radius="10dp" />
++</shape>
+diff --git a/AnkiDroid/src/main/res/drawable/boox_search_outline.xml b/AnkiDroid/src/main/res/drawable/boox_search_outline.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..17bee0f323b6cfb3498d9da43debce8fcb9fbdaa
+--- /dev/null
++++ b/AnkiDroid/src/main/res/drawable/boox_search_outline.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <corners android:radius="24dp" />
++    <stroke android:width="1dp" android:color="@color/black" />
++</shape>
+diff --git a/AnkiDroid/src/main/res/drawable/boox_study_button.xml b/AnkiDroid/src/main/res/drawable/boox_study_button.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef62f95f48be93a4b6938fcdec503af15674e93b
+--- /dev/null
++++ b/AnkiDroid/src/main/res/drawable/boox_study_button.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <corners android:radius="24dp" />
++    <solid android:color="@color/white" />
++    <stroke android:color="@color/black" android:width="1dp" />
++</shape>
+diff --git a/AnkiDroid/src/main/res/drawable/footer_button_all_eink.xml b/AnkiDroid/src/main/res/drawable/footer_button_all_eink.xml
+index 2a2224d4bbe22a89f1cc4af5a58bcd6c93fe8cfb..1766b5ce2e905eed1c6ebe5c69a17f0325cdf9ed 100644
+--- a/AnkiDroid/src/main/res/drawable/footer_button_all_eink.xml
++++ b/AnkiDroid/src/main/res/drawable/footer_button_all_eink.xml
+@@ -2,12 +2,6 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android" >
+ <item android:id="@+id/shape_background">
+     <selector>
+-        <item android:state_pressed="true">
+-            <shape android:shape="rectangle" >
+-                <solid android:color="#888888" />
+-                <stroke android:width="2dp" android:color="@color/black"/>
+-            </shape>
+-        </item>
+         <item android:state_focused="true">
+             <shape android:shape="rectangle" >
+                 <solid android:color="#E0E0E0" />
+diff --git a/AnkiDroid/src/main/res/drawable/footer_button_all_eink_ripple.xml b/AnkiDroid/src/main/res/drawable/footer_button_all_eink_ripple.xml
+index ab72e49038d501678def5753e587c3302bf8e747..c13854bc18ba87e42c663caf7abc6577cc83a18a 100644
+--- a/AnkiDroid/src/main/res/drawable/footer_button_all_eink_ripple.xml
++++ b/AnkiDroid/src/main/res/drawable/footer_button_all_eink_ripple.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <ripple xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:color="#44000000">
++    android:color="@android:color/transparent">
+     <item android:id="@android:id/mask">
+         <shape android:shape="rectangle" >
+             <solid android:color="@color/white" />
+diff --git a/AnkiDroid/src/main/res/drawable/ic_build_white.xml b/AnkiDroid/src/main/res/drawable/ic_build_white.xml
+index 7bd5af300094a4ffa2915cca36f6d67d1aa50b8c..9f5ad08ef040d00f3c493070926e8da7b42e66ca 100644
+--- a/AnkiDroid/src/main/res/drawable/ic_build_white.xml
++++ b/AnkiDroid/src/main/res/drawable/ic_build_white.xml
+@@ -1,4 +1,4 @@
+-<vector android:height="24dp" android:tint="#FFFFFF"
++<vector android:height="24dp" android:tint="?attr/colorControlNormal"
+     android:viewportHeight="24.0" android:viewportWidth="24.0"
+     android:width="24dp" xmlns:android="http://schemas.android.com/apk/res/android">
+     <path android:fillColor="#FF000000" android:pathData="M22.7,19l-9.1,-9.1c0.9,-2.3 0.4,-5 -1.5,-6.9 -2,-2 -5,-2.4 -7.4,-1.3L9,6 6,9 1.6,4.7C0.4,7.1 0.9,10.1 2.9,12.1c1.9,1.9 4.6,2.4 6.9,1.5l9.1,9.1c0.4,0.4 1,0.4 1.4,0l2.3,-2.3c0.5,-0.4 0.5,-1.1 0.1,-1.4z"/>
+diff --git a/AnkiDroid/src/main/res/drawable/launch_screen.xml b/AnkiDroid/src/main/res/drawable/launch_screen.xml
+index 1857646f9a4a44bd9578ce41d543708c07ea2ae8..2b69d3335f3706cc7fdd8524ec6646de8709ccdf 100644
+--- a/AnkiDroid/src/main/res/drawable/launch_screen.xml
++++ b/AnkiDroid/src/main/res/drawable/launch_screen.xml
+@@ -1,15 +1,3 @@
+-<layer-list xmlns:android="http://schemas.android.com/apk/res/android" android:opacity="opaque">
+-  <!-- The background color, preferably the same as your normal theme -->
+-  <item android:drawable="@color/material_theme_grey"/>
+-  <!-- Your product logo - 144dp color version of your app icon -->
+-  <item>
+-    <bitmap
+-      android:src="@drawable/logo_star_144dp"
+-      android:gravity="center"/>
+-  </item>
+-    <item android:top="200dp">
+-        <bitmap
+-            android:src="@drawable/ankidroid_txt"
+-            android:gravity="center"/>
+-    </item>
+-</layer-list>
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <solid android:color="@android:color/white" />
++</shape>
+diff --git a/AnkiDroid/src/main/res/mipmap-anydpi-v24/ic_launcher.xml b/AnkiDroid/src/main/res/mipmap-anydpi-v24/ic_launcher.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..5813cd852c37e9d221b7b8ef2c6c28bdec3cffe8
+--- /dev/null
++++ b/AnkiDroid/src/main/res/mipmap-anydpi-v24/ic_launcher.xml
+@@ -0,0 +1,4 @@
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:drawable="@drawable/boox_launcher_paper" />
++    <item android:drawable="@drawable/boox_launcher_ink" />
++</layer-list>
+diff --git a/AnkiDroid/src/main/res/mipmap-anydpi-v24/ic_launcher_round.xml b/AnkiDroid/src/main/res/mipmap-anydpi-v24/ic_launcher_round.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..5813cd852c37e9d221b7b8ef2c6c28bdec3cffe8
+--- /dev/null
++++ b/AnkiDroid/src/main/res/mipmap-anydpi-v24/ic_launcher_round.xml
+@@ -0,0 +1,4 @@
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:drawable="@drawable/boox_launcher_paper" />
++    <item android:drawable="@drawable/boox_launcher_ink" />
++</layer-list>
+diff --git a/AnkiDroid/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/AnkiDroid/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+index 04091bd1024cbcf6b63c9298f8980450d81b99cf..3cdffae9d9c93d9beb65d5b87cb06a8f4243f816 100644
+--- a/AnkiDroid/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
++++ b/AnkiDroid/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@drawable/ic_launcher_background"/>
+-    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+-    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>
++    <background android:drawable="@android:color/white"/>
++    <foreground android:drawable="@drawable/boox_launcher_ink"/>
++    <monochrome android:drawable="@drawable/boox_launcher_ink"/>
+ </adaptive-icon>
+\ No newline at end of file
+diff --git a/AnkiDroid/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml b/AnkiDroid/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+index 04091bd1024cbcf6b63c9298f8980450d81b99cf..3cdffae9d9c93d9beb65d5b87cb06a8f4243f816 100644
+--- a/AnkiDroid/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
++++ b/AnkiDroid/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@drawable/ic_launcher_background"/>
+-    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+-    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>
++    <background android:drawable="@android:color/white"/>
++    <foreground android:drawable="@drawable/boox_launcher_ink"/>
++    <monochrome android:drawable="@drawable/boox_launcher_ink"/>
+ </adaptive-icon>
+\ No newline at end of file
+diff --git a/AnkiDroid/src/main/res/values-zh-rCN/boox.xml b/AnkiDroid/src/main/res/values-zh-rCN/boox.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c0f81464b1356d1ef405be7a653477f99eaac470
+--- /dev/null
++++ b/AnkiDroid/src/main/res/values-zh-rCN/boox.xml
+@@ -0,0 +1,17 @@
++<resources>
++    <string name="boox_version">版本号 %1$s R%2$d</string>
++    <string name="pref_cat_boox">BOOX 设置</string>
++    <string name="boox_pen_title">低延迟手写</string>
++    <string name="boox_pen_summary">仅在触控笔模式下加速。关闭触控笔模式后，手指和笔均使用普通输入。</string>
++    <string name="boox_debug_title">调试（Debug）</string>
++    <string name="boox_debug_summary">显示 BOOX 手写加速开启或回退的提示。</string>
++    <string name="boox_refresh_title">翻卡刷新</string>
++    <string-array name="boox_refresh_labels">
++        <item>仅使用系统刷新</item>
++        <item>仅局部刷新</item>
++        <item>每张问题面全刷</item>
++        <item>每 3 张问题面全刷</item>
++        <item>每 6 张问题面全刷</item>
++        <item>每 12 张问题面全刷</item>
++    </string-array>
++</resources>
+diff --git a/AnkiDroid/src/main/res/values/boox.xml b/AnkiDroid/src/main/res/values/boox.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..be19d7cf0311ca09a96f9b854ed5c899b5ebf0dd
+--- /dev/null
++++ b/AnkiDroid/src/main/res/values/boox.xml
+@@ -0,0 +1,25 @@
++<resources>
++    <string name="boox_version">Version %1$s R%2$d</string>
++    <string name="pref_cat_boox">BOOX settings</string>
++    <string name="boox_pen_title">Low-latency handwriting</string>
++    <string name="boox_pen_summary">Accelerate stylus-only mode. Turn stylus mode off to write with a finger or pen using Android input.</string>
++    <string name="boox_debug_title">Debug</string>
++    <string name="boox_debug_summary">Show BOOX pen SDK and fallback messages.</string>
++    <string name="boox_refresh_title">Card refresh</string>
++    <string-array name="boox_refresh_labels">
++        <item>System refresh only</item>
++        <item>Partial refresh only</item>
++        <item>Full refresh on every question</item>
++        <item>Full refresh every 3 questions</item>
++        <item>Full refresh every 6 questions</item>
++        <item>Full refresh every 12 questions</item>
++    </string-array>
++    <string name="pref_boox_screen_key" translatable="false">booxScreen</string>
++    <string-array name="boox_summary_entries" translatable="false">
++        <item>@string/boox_pen_title</item>
++        <item>@string/boox_refresh_title</item>
++    </string-array>
++    <string-array name="boox_refresh_values" translatable="false">
++        <item>-1</item><item>0</item><item>1</item><item>3</item><item>6</item><item>12</item>
++    </string-array>
++</resources>
+diff --git a/AnkiDroid/src/main/res/values/styles.xml b/AnkiDroid/src/main/res/values/styles.xml
+index 2e64bb90f128e5a9f78aa4030e68aae99d4a9e61..b1bb33f7481152c8b93e5699f164b67ebb7e1d48 100644
+--- a/AnkiDroid/src/main/res/values/styles.xml
++++ b/AnkiDroid/src/main/res/values/styles.xml
+@@ -3,6 +3,9 @@
+ 
+     <style name="Theme_Dark.Launcher">
+         <item name="android:windowBackground">@drawable/launch_screen</item>
++        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@android:color/white</item>
++        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/boox_blank_icon</item>
++        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+     </style>
+ 
+     <style name="Animation.Translucent" parent="@android:style/Animation.Translucent">
+diff --git a/AnkiDroid/src/main/res/values/theme_eink.xml b/AnkiDroid/src/main/res/values/theme_eink.xml
+index f3a0bde56ea7ed1f71fd3f77b4f76301a68c0c1e..47f758f3b92e131aed55364ff57006a70206be8d 100644
+--- a/AnkiDroid/src/main/res/values/theme_eink.xml
++++ b/AnkiDroid/src/main/res/values/theme_eink.xml
+@@ -41,7 +41,11 @@
+         <item name="learnCountColor">@color/black</item>
+         <item name="reviewCountColor">@color/black</item>
+         <item name="buryCountColor">@color/material_grey_700</item>
+-        <item name="zeroCountColor">@color/material_grey_300</item>
++        <item name="zeroCountColor">@color/material_grey_700</item>
++        <item name="android:windowAnimationStyle">@null</item>
++        <item name="android:colorEdgeEffect">@android:color/transparent</item>
++        <item name="colorOnSurfaceVariant">@color/black</item>
++        <item name="colorOutline">@color/black</item>
+ 
+         <item name="againButtonBackground">@color/white</item>
+         <item name="hardButtonBackground">@color/white</item>
+@@ -55,6 +59,7 @@
+ 
+         <item name="againTextColor">@color/black</item>
+         <item name="hardTextColor">@color/black</item>
++        <item name="goodIconColor">@color/black</item>
+         <item name="goodTextColor">@color/black</item>
+         <item name="easyTextColor">@color/black</item>
+ 
+@@ -93,6 +98,7 @@
+ 
+         <item name="clozeColor">@color/black</item>
+         <item name="dialogBackground">@color/white</item>
++        <item name="navDrawerItemBackgroundColor">@color/white</item>
+         <item name="navDrawerItemColor">@color/black</item>
+         <item name="alertDialogTheme">@style/ThemeOverlay.AnkiDroid.AlertDialog.Eink</item>
+ 
+diff --git a/AnkiDroid/src/main/res/xml/preference_headers.xml b/AnkiDroid/src/main/res/xml/preference_headers.xml
+index bffa1c5bfcce5e97a77b2b8e4396c1f32a575b3f..dc9aee384bc681584162f41e5febe05a3e8437f9 100644
+--- a/AnkiDroid/src/main/res/xml/preference_headers.xml
++++ b/AnkiDroid/src/main/res/xml/preference_headers.xml
+@@ -23,7 +23,7 @@
+     android:title="@string/settings"
+     tools:context=".preferences.HeaderFragment">
+ 
+-    <com.bytehamster.lib.preferencesearch.SearchPreference
++    <com.ichi2.anki.preferences.BooxSearchPreference
+         android:key="@string/search_preference_key"
+         app:textNoResults="@string/pref_search_no_results"/>
+ 
+@@ -54,6 +54,15 @@
+         app:summaryEntries="@array/reviewing_summary_entries">
+     </com.ichi2.preferences.HeaderPreference>
+ 
++    <!-- Boox Preferences -->
++    <com.ichi2.preferences.HeaderPreference
++        android:fragment="com.ichi2.anki.preferences.BooxSettingsFragment"
++        android:key="@string/pref_boox_screen_key"
++        android:title="@string/pref_cat_boox"
++        android:icon="@drawable/ic_draw_filled"
++        app:summaryEntries="@array/boox_summary_entries">
++    </com.ichi2.preferences.HeaderPreference>
++
+     <!-- Sync Preferences -->
+     <com.ichi2.preferences.HeaderPreference
+         android:fragment="com.ichi2.anki.preferences.SyncSettingsFragment"
+diff --git a/AnkiDroid/src/main/res/xml/preferences_accessibility.xml b/AnkiDroid/src/main/res/xml/preferences_accessibility.xml
+index 5360f905943fc8db06100dc286f48b2c852a01c4..fced690645d657c91dd8d19713e0c2f5b4170bbb 100644
+--- a/AnkiDroid/src/main/res/xml/preferences_accessibility.xml
++++ b/AnkiDroid/src/main/res/xml/preferences_accessibility.xml
+@@ -73,7 +73,7 @@
+         android:title="@string/screen">
+         <SwitchPreferenceCompat
+             android:key="@string/safe_display_key"
+-            android:defaultValue="false"
++            android:defaultValue="true"
+             android:title="@string/remove_animations"
+             android:summary="@string/remove_animations_summary"
+             />
+diff --git a/AnkiDroid/src/main/res/xml/preferences_appearance.xml b/AnkiDroid/src/main/res/xml/preferences_appearance.xml
+index 4aa7f6bf7b9091d6a7344af2d09f2a60ffd9f674..328e632f90ed3a55d56014856d74c4f85b81e846 100644
+--- a/AnkiDroid/src/main/res/xml/preferences_appearance.xml
++++ b/AnkiDroid/src/main/res/xml/preferences_appearance.xml
+@@ -28,7 +28,7 @@
+         android:key="@string/pref_appearance_screen_key">
+     <PreferenceCategory android:title="@string/pref_cat_themes" >
+         <ListPreference
+-            android:defaultValue="@string/theme_follow_system_value"
++            android:defaultValue="@string/theme_day_scheme_value"
+             android:entries="@array/app_theme_labels"
+             android:entryValues="@array/app_theme_values"
+             android:key="@string/app_theme_key"
+@@ -36,7 +36,7 @@
+             android:icon="@drawable/ic_color_lens_white_24dp"
+             app:useSimpleSummaryProvider="true"/>
+         <ListPreference
+-            android:defaultValue="@string/theme_light_value"
++            android:defaultValue="@string/theme_eink_scheme_value"
+             android:entries="@array/day_theme_labels"
+             android:entryValues="@array/day_theme_values"
+             android:key="@string/day_theme_key"
+diff --git a/AnkiDroid/src/main/res/xml/preferences_boox.xml b/AnkiDroid/src/main/res/xml/preferences_boox.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8b242e95f671270e239a997bbdbe164fb67c2bc
+--- /dev/null
++++ b/AnkiDroid/src/main/res/xml/preferences_boox.xml
+@@ -0,0 +1,24 @@
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:tools="http://schemas.android.com/tools"
++    android:title="@string/pref_cat_boox"
++    android:key="@string/pref_boox_screen_key"
++    tools:context=".preferences.BooxSettingsFragment">
++    <SwitchPreferenceCompat
++        android:key="booxRawPen"
++        android:title="@string/boox_pen_title"
++        android:summary="@string/boox_pen_summary"
++        android:defaultValue="true" />
++    <ListPreference
++        android:key="booxRefresh"
++        android:title="@string/boox_refresh_title"
++        android:entries="@array/boox_refresh_labels"
++        android:entryValues="@array/boox_refresh_values"
++        android:defaultValue="-1"
++        app:useSimpleSummaryProvider="true" />
++    <SwitchPreferenceCompat
++        android:key="booxDebug"
++        android:title="@string/boox_debug_title"
++        android:summary="@string/boox_debug_summary"
++        android:defaultValue="false" />
++</PreferenceScreen>
+diff --git a/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkButtonsTest.kt b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkButtonsTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb125da327808ccb03948dd04d8e5b45e0523a1e
+--- /dev/null
++++ b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkButtonsTest.kt
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.ichi2.anki
++
++import android.content.Context
++import android.graphics.Color
++import android.view.ContextThemeWrapper
++import android.widget.LinearLayout
++import android.widget.TextView
++import androidx.test.core.app.ApplicationProvider
++import androidx.test.ext.junit.runners.AndroidJUnit4
++import anki.scheduler.CardAnswer.Rating
++import com.google.android.material.button.MaterialButton
++import com.ichi2.anki.reviewer.EaseButton
++import com.ichi2.anki.settings.enums.DayTheme
++import com.ichi2.anki.ui.windows.reviewer.AnswerAreaView
++import com.ichi2.anki.ui.windows.reviewer.AnswerButton
++import com.ichi2.themes.Themes
++import org.junit.Test
++import org.junit.runner.RunWith
++import kotlin.test.assertEquals
++import kotlin.test.assertTrue
++
++@RunWith(AndroidJUnit4::class)
++class BooxInkButtonsTest {
++    @Test
++    fun bothReviewersKeepStableNumbersAndUniformInkColors() {
++        val previous = Themes.currentTheme
++        try {
++            Themes.currentTheme = DayTheme.EINK
++            val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.Theme_Light_Eink)
++            val area = AnswerAreaView(context)
++            val show = area.findViewById<MaterialButton>(R.id.show_answer_button)
++            show.isPressed = true
++            assertEquals(Color.TRANSPARENT, show.rippleColor?.defaultColor)
++            assertEquals(Color.WHITE, show.backgroundTintList?.defaultColor)
++            assertEquals(Color.BLACK, show.currentTextColor)
++            val ids = listOf(R.id.again_button, R.id.hard_button, R.id.good_button, R.id.easy_button)
++            listOf(Rating.AGAIN, Rating.HARD, Rating.GOOD, Rating.EASY).forEachIndexed { i, rating ->
++                val label = TextView(context).apply { text = "label" }
++                val time = TextView(context)
++                val button = EaseButton(rating, LinearLayout(context), label, time)
++                val modern = area.findViewById<AnswerButton>(ids[i])
++                repeat(2) {
++                    button.setColor(R.drawable.footer_button_all_eink)
++                    modern.setNextTime("1d")
++                }
++                assertEquals("${i + 1}  label", label.text.toString())
++                assertTrue(modern.text.toString().startsWith("1d\n${i + 1}  "))
++                modern.isPressed = true
++                assertEquals(Color.TRANSPARENT, modern.rippleColor?.defaultColor)
++                assertEquals(Color.WHITE, modern.backgroundTintList?.defaultColor)
++                assertEquals(Color.BLACK, modern.strokeColor?.defaultColor)
++                assertTrue(modern.strokeWidth > 0)
++                assertEquals(Color.BLACK, label.currentTextColor)
++                assertEquals(Color.BLACK, time.currentTextColor)
++                assertEquals(Color.BLACK, modern.currentTextColor)
++            }
++        } finally {
++            Themes.currentTheme = previous
++        }
++    }
++}
+diff --git a/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkLauncherTest.kt b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkLauncherTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..b3fda82c56f9edce01cfd03f1f347f8e8d8265b1
+--- /dev/null
++++ b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkLauncherTest.kt
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.ichi2.anki
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.drawable.AdaptiveIconDrawable
++import androidx.core.graphics.createBitmap
++import androidx.test.core.app.ApplicationProvider
++import androidx.test.ext.junit.runners.AndroidJUnit4
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.annotation.GraphicsMode
++import java.io.File
++import kotlin.test.assertTrue
++
++@RunWith(AndroidJUnit4::class)
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++class BooxInkLauncherTest {
++    @Test
++    fun launcherHasInkButSplashIsBlank() {
++        val context = ApplicationProvider.getApplicationContext<Context>()
++        val size = 240
++        val bitmap = createBitmap(size, size)
++        val canvas = Canvas(bitmap)
++        for (id in listOf(R.mipmap.ic_launcher, R.mipmap.ic_launcher_round, R.drawable.launch_screen)) {
++            val drawable = requireNotNull(context.getDrawable(id))
++            bitmap.eraseColor(Color.WHITE)
++            drawable.setBounds(0, 0, size, size)
++            drawable.draw(canvas)
++            val pixels = IntArray(size * size)
++            bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
++            if (id == R.drawable.launch_screen) {
++                assertTrue(pixels.all { it == Color.WHITE })
++            } else {
++                assertTrue(drawable is AdaptiveIconDrawable)
++                assertTrue(pixels.count { it == Color.BLACK } > pixels.size / 10)
++                assertTrue(pixels.all { Color.red(it) == Color.blue(it) && Color.red(it) == Color.green(it) })
++                File("build/boox-icon.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
++            }
++        }
++    }
++}
+diff --git a/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkRefreshTest.kt b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkRefreshTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..0dec712a676c5f96029a373dabfb6f8295a00e8f
+--- /dev/null
++++ b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkRefreshTest.kt
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.ichi2.anki
++
++import com.onyx.android.sdk.api.device.epd.UpdateMode
++import org.junit.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertNull
++
++class BooxInkRefreshTest {
++    @Test
++    fun answersDoNotAdvanceFullRefreshInterval() {
++        val refresh = BooxRefresh()
++        repeat(2) {
++            assertEquals(UpdateMode.GU, refresh.nextMode(3, false))
++            assertEquals(UpdateMode.GU, refresh.nextMode(3, true))
++        }
++        assertEquals(UpdateMode.GC, refresh.nextMode(3, false))
++        assertEquals(UpdateMode.GU, refresh.nextMode(3, false))
++    }
++
++    @Test
++    fun systemAndPartialModesNeverRequestFullRefresh() {
++        val refresh = BooxRefresh()
++        repeat(12) {
++            assertNull(refresh.nextMode(-1, false))
++            assertEquals(UpdateMode.GU, refresh.nextMode(0, false))
++        }
++        assertEquals(UpdateMode.GC, refresh.nextMode(1, false))
++    }
++}
+diff --git a/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkSettingsTest.kt b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkSettingsTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..f8442a22415057a54a89d1c5cf8925835b671a40
+--- /dev/null
++++ b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkSettingsTest.kt
+@@ -0,0 +1,52 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++package com.ichi2.anki
++
++import android.content.Context
++import androidx.test.core.app.ApplicationProvider
++import androidx.test.ext.junit.runners.AndroidJUnit4
++import com.ichi2.anki.preferences.PreferenceTestUtils
++import com.ichi2.anki.settings.PrefsRepository
++import com.ichi2.anki.settings.enums.AppTheme
++import com.ichi2.anki.settings.enums.DayTheme
++import com.ichi2.anki.ui.windows.reviewer.whiteboard.WhiteboardRepository
++import org.junit.Test
++import org.junit.runner.RunWith
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++import kotlin.test.assertTrue
++
++@RunWith(AndroidJUnit4::class)
++class BooxInkSettingsTest {
++    @Test
++    fun disablingAccelerationHidesStylusModeWithoutForgettingTheChoice() {
++        val context = ApplicationProvider.getApplicationContext<Context>()
++        val prefs = context.getSharedPreferences("test-boox-mode", Context.MODE_PRIVATE)
++        val repo = WhiteboardRepository(prefs)
++        repo.stylusOnlyMode = true
++        prefs.edit().putBoolean("booxRawPen", false).apply()
++        assertFalse(repo.stylusModeAvailable)
++        assertFalse(repo.stylusOnlyMode)
++        prefs.edit().putBoolean("booxRawPen", true).apply()
++        assertTrue(repo.stylusModeAvailable)
++        assertTrue(repo.stylusOnlyMode)
++    }
++
++    @Test
++    fun newInstallUsesEinkInDayMode() {
++        val context = ApplicationProvider.getApplicationContext<Context>()
++        val prefs = PrefsRepository(context)
++        assertEquals(AppTheme.DAY, prefs.appTheme)
++        assertEquals(DayTheme.EINK, prefs.dayTheme)
++    }
++
++    @Test
++    fun booxSettingsKeepExistingKeysAndDefaultToSystemRefresh() {
++        val context = ApplicationProvider.getApplicationContext<Context>()
++        val keys = setOf("booxRawPen", "booxRefresh", "booxDebug")
++        assertTrue(PreferenceTestUtils.getKeysFromXml(context, R.xml.preferences_boox).containsAll(keys))
++        assertTrue(PreferenceTestUtils.getKeysFromXml(context, R.xml.preferences_reviewing).none { it in keys })
++        val defaults = PreferenceTestUtils.getAttrFromXml(context, R.xml.preferences_boox, "defaultValue")
++        assertEquals(listOf("true", "-1", "false"), defaults)
++    }
++}
+diff --git a/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkTest.kt b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..84572948c347fc3376d9e8811cafb48a59a0f6df
+--- /dev/null
++++ b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkTest.kt
+@@ -0,0 +1,86 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.ichi2.anki
++
++import android.app.Activity
++import android.graphics.PathMeasure
++import android.os.Looper
++import android.view.MotionEvent
++import android.view.View
++import androidx.test.core.app.ApplicationProvider
++import androidx.test.ext.junit.runners.AndroidJUnit4
++import com.onyx.android.sdk.data.note.TouchPoint
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.Shadows.shadowOf
++import org.robolectric.annotation.GraphicsMode
++import java.util.concurrent.TimeUnit
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++import kotlin.test.assertNull
++import kotlin.test.assertTrue
++
++@RunWith(AndroidJUnit4::class)
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++class BooxInkTest {
++    @Test
++    fun stylusModeSwitchControlsFingerInputImmediately() {
++        val ink = BooxInk(View(ApplicationProvider.getApplicationContext()), { null }) {}
++        val finger = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 1f, 1f, 0)
++        try {
++            ink.stylusOnly = true
++            assertTrue(ink.blocksFinger(finger))
++            ink.stylusOnly = false
++            assertFalse(ink.blocksFinger(finger))
++            assertFalse(ink.consumes(finger))
++        } finally {
++            finger.recycle()
++        }
++    }
++
++    @Test
++    fun refreshWaitsForNewFrameAndIgnoresOldCardCallbacks() {
++        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
++            val view = View(activity.get())
++            activity.get().setContentView(view)
++            val gate = BooxRefreshWindow(view)
++            val main = shadowOf(Looper.getMainLooper())
++            gate.begin()
++            gate.afterVisualUpdate(gate.epoch)
++            gate.begin()
++            main.idleFor(300, TimeUnit.MILLISECONDS)
++            assertTrue(gate.pending)
++            gate.afterVisualUpdate(gate.epoch)
++            main.idleFor(50, TimeUnit.MILLISECONDS)
++            assertTrue(gate.pending)
++            main.idleFor(250, TimeUnit.MILLISECONDS)
++            assertFalse(gate.pending)
++            gate.begin()
++            main.idleFor(1600, TimeUnit.MILLISECONDS)
++            assertFalse(gate.pending)
++            gate.begin()
++            gate.cancel()
++            assertFalse(gate.pending)
++        }
++    }
++
++    @Test
++    fun emptyStrokeIsIgnored() {
++        assertNull(booxStroke(emptyList()))
++    }
++
++    @Test
++    fun tapAndRepeatedCoordinatesMakeVisibleDots() {
++        val point = TouchPoint(10f, 20f)
++        for (points in listOf(listOf(point), listOf(point, point))) {
++            val length = PathMeasure(booxStroke(points), false).length
++            assertTrue(length > 0f && length < 1f)
++        }
++    }
++
++    @Test
++    fun pathRetainsCornersAndLastSample() {
++        val points = listOf(TouchPoint(1f, 1f), TouchPoint(4f, 1f), TouchPoint(4f, 5f))
++        assertEquals(7f, PathMeasure(booxStroke(points), false).length)
++    }
++}
+diff --git a/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkToolbarTest.kt b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkToolbarTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e00bea1bf97f209e78a2cba7b651021107a0461
+--- /dev/null
++++ b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkToolbarTest.kt
+@@ -0,0 +1,141 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.ichi2.anki
++
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Color
++import android.view.ContextThemeWrapper
++import android.view.LayoutInflater
++import android.view.View
++import android.widget.FrameLayout
++import androidx.annotation.DrawableRes
++import androidx.core.graphics.createBitmap
++import androidx.test.core.app.ApplicationProvider
++import androidx.test.ext.junit.runners.AndroidJUnit4
++import com.google.android.material.button.MaterialButton
++import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
++import com.ichi2.anki.preferences.applyBooxSearchOutline
++import com.ichi2.anki.settings.enums.DayTheme
++import com.ichi2.themes.Themes
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.annotation.GraphicsMode
++import kotlin.test.assertEquals
++import kotlin.test.assertTrue
++
++@RunWith(AndroidJUnit4::class)
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++class BooxInkToolbarTest {
++    @Test
++    fun homeActionsHaveWhiteFillAndBlackOutlines() {
++        val previous = Themes.currentTheme
++        try {
++            Themes.currentTheme = DayTheme.EINK
++            val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.Theme_Light_Eink)
++            val study =
++                LayoutInflater
++                    .from(context)
++                    .inflate(R.layout.fragment_study_options, FrameLayout(context), false)
++                    .findViewById<MaterialButton>(R.id.studyoptions_start)
++            study.applyInkStudyButton()
++            val surface = createBitmap(400, 96)
++            study.measure(
++                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
++                View.MeasureSpec.makeMeasureSpec(96, View.MeasureSpec.EXACTLY),
++            )
++            study.layout(0, 0, 400, 96)
++            study.draw(Canvas(surface))
++            assertEquals(Color.WHITE, surface.getPixel(60, 48))
++            assertEquals(Color.BLACK, surface.getPixel(200, 0))
++            assertEquals(Color.BLACK, study.currentTextColor)
++            assertTrue((20..76).any { y -> (110..290).any { x -> surface.getPixel(x, y) == Color.BLACK } })
++            for (button in listOf(ExtendedFloatingActionButton(context))) {
++                button.applyInkOutline()
++                assertEquals(Color.WHITE, button.backgroundTintList?.defaultColor)
++                assertEquals(Color.BLACK, button.currentTextColor)
++                assertEquals(Color.BLACK, button.iconTint?.defaultColor)
++                assertEquals(Color.BLACK, button.strokeColor?.defaultColor)
++                assertTrue(button.strokeWidth > 0)
++            }
++        } finally {
++            Themes.currentTheme = previous
++        }
++    }
++
++    @Test
++    fun searchOutlineAndCountDividerAreBlack() {
++        val previous = Themes.currentTheme
++        try {
++            Themes.currentTheme = DayTheme.EINK
++            val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.Theme_Light_Eink)
++            val row =
++                LayoutInflater
++                    .from(
++                        context,
++                    ).inflate(com.bytehamster.lib.preferencesearch.R.layout.searchpreference_preference, FrameLayout(context), false)
++            row.applyBooxSearchOutline()
++            val card = row.findViewById<View>(com.bytehamster.lib.preferencesearch.R.id.search_card)
++            val bitmap = createBitmap(480, 96)
++            card.measure(
++                View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
++                View.MeasureSpec.makeMeasureSpec(96, View.MeasureSpec.EXACTLY),
++            )
++            card.layout(0, 0, 480, 96)
++            card.draw(Canvas(bitmap))
++            for ((x, y) in listOf(0 to 48, 479 to 48, 240 to 0, 240 to 95)) {
++                assertEquals(Color.BLACK, bitmap.getPixel(x, y), "search border at $x, $y")
++            }
++            val counts = render(R.drawable.boox_counts_bar)
++            assertEquals(Color.WHITE, counts[48])
++            assertEquals(Color.BLACK, counts[95 * 96 + 48])
++        } finally {
++            Themes.currentTheme = previous
++        }
++    }
++
++    private fun render(
++        @DrawableRes id: Int,
++        pressed: Boolean = false,
++    ): IntArray {
++        val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.Theme_Light_Eink)
++        val bitmap = createBitmap(96, 96)
++        bitmap.eraseColor(Color.WHITE)
++        requireNotNull(context.getDrawable(id)).apply {
++            setBounds(0, 0, bitmap.width, bitmap.height)
++            if (pressed) {
++                state = intArrayOf(android.R.attr.state_enabled, android.R.attr.state_pressed)
++                jumpToCurrentState()
++            }
++            draw(Canvas(bitmap))
++        }
++        return IntArray(96 * 96).also { bitmap.getPixels(it, 0, 96, 0, 0, 96, 96) }
++    }
++
++    @Test
++    fun legacyReviewPressDoesNotChangePixels() {
++        for (id in listOf(R.drawable.footer_button_all_eink, R.drawable.footer_button_all_eink_ripple)) {
++            assertTrue(render(id).contentEquals(render(id, pressed = true)))
++        }
++    }
++
++    @Test
++    fun studyAndWhiteboardActionsHaveBlackInk() {
++        for (id in listOf(
++            R.drawable.ic_build_white,
++            R.drawable.ic_gesture_white,
++            R.drawable.ic_eraser,
++            R.drawable.ic_color_lens_white_24dp,
++        )) {
++            assertTrue(render(id).count { it == Color.BLACK } > 100, "Expected visible ink for drawable $id")
++        }
++    }
++
++    @Test
++    fun homeToolbarHasFourBlackEdgesAndWhiteInterior() {
++        val pixels = render(R.drawable.boox_ink_toolbar)
++        for (index in listOf(48, 95 * 96 + 48, 48 * 96, 48 * 96 + 95)) {
++            assertEquals(Color.BLACK, pixels[index])
++        }
++        assertEquals(Color.WHITE, pixels[48 * 96 + 48])
++    }
++}
+diff --git a/AnkiDroid/src/test/java/com/ichi2/anki/analytics/PreferencesAnalyticsTest.kt b/AnkiDroid/src/test/java/com/ichi2/anki/analytics/PreferencesAnalyticsTest.kt
+index a60648e2bf227a394cb1102fa4b9a3f4229543b6..5b4b054f699d7a1428553d87901849fbfe564c33 100644
+--- a/AnkiDroid/src/test/java/com/ichi2/anki/analytics/PreferencesAnalyticsTest.kt
++++ b/AnkiDroid/src/test/java/com/ichi2/anki/analytics/PreferencesAnalyticsTest.kt
+@@ -39,6 +39,7 @@ class PreferencesAnalyticsTest : RobolectricTest() {
+             // Screens: don't have a value
+             R.string.pref_general_screen_key, // generalScreen
+             R.string.pref_reviewing_screen_key, // reviewingScreen
++            R.string.pref_boox_screen_key, // booxScreen
+             R.string.pref_sync_screen_key, // syncScreen
+             R.string.pref_notifications_screen_key, // notificationsScreen
+             R.string.pref_controls_screen_key, // controlsScreen
+@@ -94,7 +95,7 @@ class PreferencesAnalyticsTest : RobolectricTest() {
+             R.string.pref_allow_dangerous_js_api, // allow_dangerous_js_api
+             // Security-sensitive settings (GHSL-2026-085)
+             R.string.pref_allow_card_external_launch_key, // allowCardExternalLaunch
+-        ).toStringResourceSet()
++        ).toStringResourceSet() + setOf("booxRawPen", "booxRefresh", "booxDebug")
+ 
+     @Test
+     fun `The include and excluded prefs lists don't share elements`() {
+diff --git a/BOOX.md b/BOOX.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..33585f7c4c60882ebce86af16a58ba57b5f5d02f
+--- /dev/null
++++ b/BOOX.md
+@@ -0,0 +1,45 @@
++# AnkiDroid BOOX 使用与维护
++
++本仓库以 AnkiDroid 稳定标签为起点，保留上游许可、作者及版权声明，修改使用 GPL-3.0-or-later。独立维护，含 AI 辅助开发的代码和文字。请在本仓库反馈适配问题，勿将这些补丁直接作为上游贡献提交。上游有自己的 [AI 政策](https://github.com/ankidroid/Anki-Android/blob/main/AI_POLICY.md)。
++
++## 当前功能
++
++- 基线为 v2.25.3，实测快照为 [boox-v2.25.3-r2](https://github.com/oscarcx123/AnkiDroid-BOOX/tree/boox-v2.25.3-r2)。已验证的设备是 Note X3S。P1 版在此基础上增加了黑白界面、翻卡刷新和无标志启动页，R4 已在 Note X3S 上试用。
++- 在复习页面启用白板。设置 → BOOX 设置 → 低延迟手写。开关变更后重新打开复习页面。BOOX 上两套复习界面共用触控笔模式，默认开启，跨牌组保留选择。菜单显示「禁用触控笔模式」时表示当前仅允许笔书写。关闭该模式后，笔和手指都使用 Android 普通输入，不走 ONYX 加速。关闭「低延迟手写」会隐藏触控笔模式菜单，并恢复手指和笔的普通输入。重新开启时保留此前的模式选择。BOOX 设置底部显示上游版本和 BOOX 修订号。调试（Debug）默认关闭，打开后显示加速启用或回退提示。Android 11 及以上只为本进程中的两个 BOOX 系统类启用兼容处理。固件变化可能导致回退。日志筛选词为 BooxInk。
++- FullDebug 的应用 ID 为 com.ichi2.anki.boox。保留原版存储选择和数据库锁。两版若均使用共享的 AnkiDroid 目录，可交替访问同一 collection.anki2 和媒体。应用设置各自独立。Android 私有目录、存储权限和不同配置文件可能导致两版路径不同。
++- 切换前退出复习并关闭前一个应用。提示数据库占用时，等待前一个应用关闭。请勿删锁、强制复制正在写入的数据库或同时同步。跨版本前先备份牌库和媒体。旧 APK 无法保证打开新版迁移后的数据库。
++
++## 墨水屏显示设置
++
++新安装默认使用日间电子墨水主题并减少动画。已保存的偏好会保留。升级后如仍显示彩色，在设置 → 外观选择日间模式和电子墨水主题，在无障碍设置中打开移除动画。评分键按 1 至 4 编号，四个键均为白底黑字、黑框描边。牌组首页标题栏也有黑框。卡片模板的自定义颜色保留。
++
++设置 → BOOX 设置 → 翻卡刷新，默认仅使用系统刷新。也可选择仅局部刷新，或每 1、3、6、12 个问题面全刷一次。升级保留已保存的选项。系统和固件可能调整实际刷新行为。Android 12 及以后仍有系统启动窗口，应用将其设为纯白无标志。
++
++## 版本和签名
++
++自动构建页的 ci-test-arm64.apk 使用临时调试证书，只适合独立测试。覆盖安装需要相同包名、相同签名及兼容的版本号。不要为解决签名冲突直接卸载正在使用的版本。使用自己的固定签名构建，妥善保存密钥，不提交到仓库。
++
++在 Windows 上配置 JDK 21、Android SDK 36、Python 3.10+、Git 2.47+ 和 PowerShell 7，设置 JAVA_HOME、ANDROID_HOME。先克隆本仓库默认分支，保持工作区干净。
++
++    ./boox_build.ps1 -Latest
++
++这个命令检查最新正式标签。若有更新就创建独立工作目录，重放补丁、下载校验过的 SDK、编译、运行白板和存储权限相关测试、检查包名和签名，最后打印 APK 路径。可传 -ExpectedCertificate 指定已有 APK 的签名证书 SHA-256。重跑时从已创建的候选目录执行 ./boox_build.ps1，无需再次创建。脚本不会自动安装或推送。
++
++## 升级流程
++
++[BOOX stable upgrade](https://github.com/oscarcx123/AnkiDroid-BOOX/actions/workflows/boox-stable.yml) 每天 03:23 UTC 检查一次最新 vX.Y.Z 标签，跳过 alpha、beta 和 rc。可手动 Run workflow 重建。无新版时定时任务只检查；有新版时针对当前维护分支和目标标签构建一次，产物过期后可重新生成。GitHub 可能延迟或暂停长期不活跃仓库的定时任务。
++
++通过后在 Actions 运行页下载源码、补丁、Git bundle、测试 APK 及校验值，默认保留 30 天。工作流只有读取仓库权限，不覆盖默认分支、上传密钥、发布正式版或操作设备。无需逐版真机验收。云端只重放补丁并构建，不自动跑测试。上游测试未覆盖 BOOX 补丁。
++
++每项改动单独提交。不要把上游 main 合并进补丁分支。新版本从对应标签重新应用全部下游提交，避免补丁文件和已修改源代码各维护一份。示例中的 vX.Y.Z 替换为目标稳定标签。
++
++    python boox_update.py latest
++    python boox_update.py export
++    python boox_update.py check vX.Y.Z
++    python boox_update.py stage vX.Y.Z
++
++check 不改工作目录，报告三方合并冲突和共同修改的文件。即使 check 报冲突也可用 stage 在独立目录逐项处理。遇冲突时在新目录修改冲突文件、git add 后执行 git cherry-pick --continue，或 git cherry-pick --abort 放弃。遇上游 API 或 SDK 变化，应按编译错误修正后再跑测试。
++
++成功后如要将候选版作为新的长期维护基线，将上游版本标签和新分支推到自己的 fork，再在 GitHub 切换默认分支，保留旧版分支。不要强推旧分支。若使用 CI 的 candidate.bundle，请先获取对应上游标签并用 git bundle verify 检查，然后从 bundle 的 HEAD 建立本地候选分支。回退代码用旧版标签或分支，数据库需要单独恢复。
++
++SDK 源自 [ONYX 官方示例](https://github.com/onyx-intl/OnyxAndroidDemo)，prepare_boox.py 只提取所需类和 ARM 库，仓库不跟踪二进制 SDK。对外分发安装包前另行核对第三方许可和对应源码。当前维护脚本仅针对 FullDebug，切勿将上游的发布任务当成 BOOX 版本发布流程。
+diff --git a/README.md b/README.md
+index a27b0119f19e53962ec38dc6a8248ac1dd2acfbb..cdab372a4ba55cca775c70cbd29c1f8b34c47a07 100644
+--- a/README.md
++++ b/README.md
+@@ -1,120 +1,36 @@
+-<p align="center">
+-<img alt="" src="docs/graphics/logos/banner_readme.png"/>
+-</p>
++# AnkiDroid BOOX
+ 
+-<a href="https://github.com/ankidroid/Anki-Android/releases"><img src="https://img.shields.io/github/v/release/ankidroid/Anki-Android" alt="release"/></a>
+-<a href="https://github.com/ankidroid/Anki-Android/actions"><img src="https://img.shields.io/github/checks-status/ankidroid/Anki-Android/main?label=build" alt="build"/></a>
+-<a href="https://opencollective.com/ankidroid"><img src="https://img.shields.io/opencollective/all/ankidroid" alt="Open Collective backers and sponsors"/></a>
+-<a href="https://github.com/ankidroid/Anki-Android/issues"><img src="https://img.shields.io/github/commit-activity/m/ankidroid/Anki-Android" alt="commit-activity"/></a>
+-<a href="https://github.com/ankidroid/Anki-Android/network/members"><img src="https://img.shields.io/github/forks/ankidroid/Anki-Android" alt="forks"/></a>
+-<a href="https://github.com/ankidroid/Anki-Android/stargazers"><img src="https://img.shields.io/github/stars/ankidroid/Anki-Android" alt="stars"/></a>
+-<a href="https://crowdin.com/project/ankidroid"><img src="https://badges.crowdin.net/ankidroid/localized.svg"></img></a>
+-<a href="https://github.com/ankidroid/Anki-Android/graphs/contributors"><img src="https://img.shields.io/github/contributors/ankidroid/Anki-Android" alt="contributors"/></a>
+-<a href="https://discord.gg/qjzcRTx"><img src="https://img.shields.io/discord/368267295601983490"></img></a>
+-<a href="https://github.com/ankidroid/Anki-Android/blob/main/COPYING"><img src="https://img.shields.io/github/license/ankidroid/Anki-Android" alt="license"/></a>
++An independent E Ink fork of [AnkiDroid](https://github.com/ankidroid/Anki-Android), the open-source spaced repetition flashcard app for Android. It is designed for reviewing cards and writing answers with a stylus on BOOX devices.
+ 
+-# AnkiDroid
+-A semi-official port of the open source [Anki](https://apps.ankiweb.net/index.html) spaced repetition flashcard system to Android. Memorize anything with AnkiDroid!
++## Features
+ 
+-<img src="docs/graphics/logos/ankidroid_logo.png" align="right" width="40%" height="100%"></img>
++- **Low-latency handwriting.** Both reviewer whiteboards use the ONYX pen SDK for live ink. Completed strokes go into AnkiDroid’s undo history. Stylus-only mode defaults to on for BOOX. Turn it off to use standard Android input for both pen and finger. Disabling low-latency handwriting hides the stylus-only menu and restores standard input. Enable Debug in BOOX settings to see SDK and fallback messages. Tested with the stock stylus on a BOOX Note X3S.
++- **Monochrome launcher icon.** The original AnkiDroid card, text lines and five-point star are redrawn in black on white for E Ink.
++- **High-contrast interface.** The default daytime theme uses black text and outlines on white, with darker secondary labels and counts. Card templates keep their own styling.
++- **Monochrome rating buttons.** Numbered labels distinguish the four ratings without color. All four ratings use black text and a black outline on white. Review intervals remain visible when enabled.
++- **Reduced motion.** App animations are off by default. The launcher uses a plain white background without the large AnkiDroid logo.
++- **Refresh control.** Both reviewers use system refresh by default. Open Settings → BOOX settings to configure handwriting, partial updates or periodic full refreshes.
++- **Side-by-side use.** The BOOX build has a separate application ID. Where both apps can access the same shared collection directory, close one before opening the other. Existing collection locks remain in place.
+ 
+-### Features
++[中文使用与维护说明](BOOX.md) · [Stable upgrade builds](https://github.com/oscarcx123/AnkiDroid-BOOX/actions/workflows/boox-stable.yml)
+ 
+-<div style="display:flex;">
+- 
+-- Night mode
+-- Whiteboard 
+-- Progress widget
+-- Detailed statistics
+-- Syncing with AnkiWeb
+-- Write answers (optional)
+-- Text-to-speech integration
+-- More than 10,000 premade decks
+-- Spaced repetition (AI-optimized [FSRS algorithm](https://github.com/open-spaced-repetition))
+-- Supported contents: text, images, sounds, MathJax
+-- Add cards by intent from other applications like dictionaries
++## License
+ 
+-</div>
++The upstream licensing remains in place.
+ 
+-Install
+----------
+-<div style="display:flex;">
++- [GNU GPL v3](COPYING) for AnkiDroid. Fork changes are licensed under [GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt).
++- [GNU AGPL v3](https://github.com/ankitects/anki/blob/main/LICENSE) for parts of the Anki backend.
++- [GNU LGPL v3](api/COPYING.LESSER) for the AnkiDroid API.
+ 
+-<a href="https://play.google.com/store/apps/details?id=com.ichi2.anki&utm_source=global_co&utm_medium=prtnr&utm_content=Mar2515&utm_campaign=PartBadge&pcampaignid=MKT-Other-global-all-co-prtnr-py-PartBadge-Mar2515-1">
+-    <img alt="Get it on Google Play" height="80"
+-        src="docs/graphics/logos/google-badge.png" /></a>
++### Additional BOOX dependencies
+ 
+-<a href="https://f-droid.org/repository/browse/?fdid=com.ichi2.anki">
+-    <img alt="Get it on F-Droid" height="80"
+-        src="docs/graphics/logos/f-droid-badge.png"></a>
++The [ONYX Android SDK](https://github.com/onyx-intl/OnyxAndroidDemo) provides pen input and E Ink refresh control. The [build script](prepare_boox.py) downloads pinned artifacts from the vendor. The SDK binaries are not checked into this repository.
+ 
+-<a href="http://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/ankidroid/Anki-Android">
+-    <img alt="Get it on Obtainium" height="80"
+-        src="https://github.com/user-attachments/assets/713d71c5-3dec-4ec4-a3f2-8d28d025a9c6"/></a>
++| Component | License declared by the publisher |
++| --- | --- |
++| ONYX [pen 1.5.4.4](https://repo.boox.com/repository/maven-public/com/onyx/android/sdk/onyxsdk-pen/1.5.4.4/onyxsdk-pen-1.5.4.4.pom), device 1.3.5.3, base 1.8.5.5, baselite 1.1.1.3, geometry 1.1.3.4, penbrush 1.1.1.2 | [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) in each Maven POM |
++| ONYX [pennative 1.0.5](https://repo.boox.com/repository/maven-public/com/onyx/android/sdk/onyxsdk-pennative/1.0.5/onyxsdk-pennative-1.0.5.pom) | No license declared in the POM or bundled license file found in the AAR |
++| [AndroidHiddenApiBypass](https://github.com/LSPosed/AndroidHiddenApiBypass) 4.3, EventBus 3.3.1, RxAndroid 2.1.1, RxJava 2.2.21, Fastjson2 2.0.48.android8 | [Apache-2.0](LICENSES/Apache-2.0.txt) |
++| Reactive Streams 1.0.3 | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+ 
+-</div>
+-
+-Signing certificate fingerprint to [verify](https://developer.android.com/studio/command-line/apksigner#usage-verify) the APK:
+-```
+-SHA-256: 2071534f0f4b5e54ae952dd275d70da6e3459ee69909d2ab1b4843c4c5b21a45 
+-SHA-1: f24e06a3657b190a12671100402df32d7b9b3d36
+-```
+-
+-Wiki
+-----
+-View [Wiki](https://github.com/ankidroid/Anki-Android/wiki)
+-
+-Help
+-----
+-Check the [user manual](https://docs.ankidroid.org/) and the wiki for usage instructions. See the [help page](https://docs.ankidroid.org/help.html) 
+-for how to submit a bug report or contact a project member, etc.
+-
+-Contribute
+-----------
+-You can contribute to AnkiDroid by beta testing, translating, or submitting code. 
+-See the [contribution wiki page](https://github.com/ankidroid/Anki-Android/wiki/Contributing) for more info.
+-
+-Join Us On
+-----------
+-
+-<a href="https://discord.gg/qjzcRTx"><img src="docs/graphics/logos/discord_logo_color.svg" height="46px"/></a>
+-<a href="https://www.reddit.com/r/Anki"><img src="docs/graphics/logos/reddit_logo_color.png" height="50px"/></a>
+-<a href="https://www.facebook.com/AnkiDroid/"><img src="docs/graphics/logos/facebook_logo_color.png" height="50px"/></a>
+-<a href="https://x.com/ankidroid"><img src="docs/graphics/logos/twitter_logo.png" height="50px"/></a>
+-<a href="https://forums.ankiweb.net/"><img src="/docs/graphics/logos/anki_forums_logo.png" height="50px"/></a>
+-
+-## Credits
+-<!--- Do not rename this section. AnkiDroid contains a deep link to the section
+-header - see https://github.com/ankidroid/Anki-Android/pull/11803 --->
+-
+-### Code Contributors
+-
+-Thanks to these awesome code contributors who keep this project going
+-
+-<a href="https://github.com/ankidroid/Anki-Android/graphs/contributors"><img src="https://opencollective.com/ankidroid/contributors.svg?width=890&button=false" /></a>
+-
+-### [Sponsors](https://opencollective.com/ankidroid#sponsor)
+-<a href="https://opencollective.com/ankidroid#sponsor" target="_blank">
+-  <img alt="AnkiDroid Sponsors" src="https://opencollective.com/Ankidroid/sponsors.svg?width=890" />
+-</a>
+-
+-### [Backers](https://opencollective.com/ankidroid#backer)
+-
+-A big thank you to each of our backers 🙏
+-<a href="https://opencollective.com/Ankidroid#backers" target="_blank"><img width=110 src="https://opencollective.com/Ankidroid/backers/badge.svg?"></a>
+-
+-<p>Your generous donations mean the world to us, and we can't express our gratitude enough. Your support fuels our mission and helps us make a real difference</p>
+-
+-<a href="https://opencollective.com/Ankidroid/donate" target="_blank">
+-  <img alt="Donate to AnkiDroid" src="https://opencollective.com/Ankidroid/donate/button@2x.png?color=blue" width=200 />
+-</a>
+-
+-### [Translators](https://crowdin.com/project/ankidroid/activity-stream)
+-
+-Thanks to our 1400 translators, for allowing us to be available, partially or totally, in 99 languages as of July 2022.
+-
+-License
+--------
+-* [GPL-3.0 License](https://github.com/ankidroid/Anki-Android/blob/main/COPYING)
+-* [AGPL-3.0 License](https://github.com/ankitects/anki/blob/main/LICENSE) for some part of the back-end
+-* [LGPL-3.0 License](https://github.com/ankidroid/Anki-Android/blob/main/api/COPYING.LESSER) for the AnkiDroid API
++Before redistributing APKs, verify the terms for pennative and the packaged native libraries, including the C++ runtime, and supply the applicable notices and corresponding source. The other ONYX modules’ BSD declarations do not establish those rights.
+diff --git a/boox_build.ps1 b/boox_build.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..c885d245e6e34fe4b0f755c6f8c114c0d9f2c97d
+--- /dev/null
++++ b/boox_build.ps1
+@@ -0,0 +1,53 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++# Run from PowerShell. No installation, publishing or key upload.
++param([switch]$Latest, [string]$InitScript, [string]$ExpectedCertificate)
++$ErrorActionPreference = 'Stop'
++function Assert-BooxExit {
++    if ($LASTEXITCODE -ne 0) { throw "External command failed ($LASTEXITCODE)" }
++}
++if ($InitScript) { $InitScript = (Resolve-Path -LiteralPath $InitScript).Path }
++Push-Location -LiteralPath $PSScriptRoot
++try {
++    if ($Latest) {
++        $info = python boox_update.py latest
++        Assert-BooxExit
++        $info | Write-Host
++        if (($info -join ' ') -match 'Latest stable: (v[0-9.]+) upgrade available') {
++            $target = $Matches[1]
++            python boox_update.py check $target
++            Assert-BooxExit
++            python boox_update.py stage $target
++            Assert-BooxExit
++            Set-Location -LiteralPath (Join-Path (Split-Path $PSScriptRoot) "boox-$target")
++        }
++    }
++    $tag = git describe --tags --match 'v[0-9]*' --abbrev=0 --first-parent
++    Assert-BooxExit
++    $revision = git rev-parse --short HEAD
++    Assert-BooxExit
++    python prepare_boox.py
++    Assert-BooxExit
++    if (!(Test-Path local.properties)) {
++        @('enable_coverage=false','enable_leak_canary=false') | Set-Content local.properties -Encoding ascii
++    }
++    $opts = @('--max-workers=3','--console=plain')
++    if ($InitScript) { $opts += @('-I',$InitScript) }
++    .\gradlew.bat :AnkiDroid:assembleFullDebug :AnkiDroid:testFullDebugUnitTest --tests '*BooxInk*' --tests '*Whiteboard*' --tests '*SelectStoragePermissions*' @opts
++    Assert-BooxExit
++    $tools = Get-ChildItem "$env:ANDROID_HOME/build-tools" -Directory | Where-Object Name -Match '^\d+\.\d+\.\d+$' | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
++    $apk = @(Get-ChildItem 'AnkiDroid/build/outputs/apk/full/debug/*arm64-v8a*.apk')
++    if ($apk.Count -ne 1) { throw 'Expected one arm64 APK' }
++    $badging = & "$($tools.FullName)/aapt.exe" dump badging $apk[0].FullName
++    Assert-BooxExit
++    if (!($badging -match "^package: name='com\.ichi2\.anki\.boox'")) { throw 'Package mismatch' }
++    $signer = & "$($tools.FullName)/apksigner.bat" verify --print-certs $apk[0].FullName
++    Assert-BooxExit
++    $digest = ($signer | Select-String 'Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]{64})').Matches.Groups[1].Value
++    if (!$digest -or ($ExpectedCertificate -and $digest -ne $ExpectedCertificate)) { throw 'Signing certificate mismatch' }
++    $output = New-Item -ItemType Directory -Force -Path 'AnkiDroid/build/outputs/boox'
++    $dest = Join-Path $output.FullName "AnkiDroid-BOOX-$tag-$revision-arm64.apk"
++    Copy-Item -LiteralPath $apk[0].FullName -Destination $dest
++    Write-Output "Certificate: $digest" "Verified APK: $dest"
++} finally {
++    Pop-Location
++}
+diff --git a/boox_update.py b/boox_update.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..8853465e0e00b3f75f749dc6d92da85d6f434725
+--- /dev/null
++++ b/boox_update.py
+@@ -0,0 +1,85 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++"""Replay the linear downstream commits without changing the active checkout."""
++import argparse
++from pathlib import Path
++import re
++import subprocess
++import sys
++
++ROOT = Path(__file__).resolve().parent
++UPSTREAM = "https://github.com/ankidroid/Anki-Android.git"
++STABLE = r"v(\d+)\.(\d+)\.(\d+)"
++
++
++def git(*args, cwd=ROOT):
++    return subprocess.check_output(["git", *args], cwd=cwd).decode("utf-8").strip()
++
++
++def version(tag):
++    return tuple(map(int, re.fullmatch(STABLE, tag).groups()))
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("action", choices=["latest", "export", "check", "stage"])
++    parser.add_argument("target", nargs="?")
++    parser.add_argument("--base", help="Override the nearest upstream version tag")
++    parser.add_argument("--out", type=Path)
++    args = parser.parse_args()
++    base = args.base or git("describe", "--tags", "--match", "v[0-9]*", "--abbrev=0", "--first-parent")
++    if not re.fullmatch(STABLE, base):
++        parser.error("Expected a stable base tag vX.Y.Z")
++    print("Upstream base:", base, flush=True)
++    if args.action == "latest":
++        tags = git("ls-remote", "--tags", "--refs", UPSTREAM, "v*").splitlines()
++        stable = [line.split("/")[-1] for line in tags if re.fullmatch(STABLE, line.split("/")[-1])]
++        latest = max(stable, key=version)
++        print("Latest stable:", latest, "upgrade available" if version(latest) > version(base) else "current")
++        return
++    if git("status", "--porcelain"):
++        parser.error("Commit or stash local changes first")
++    span = base + "..HEAD"
++    git("merge-base", "--is-ancestor", base, "HEAD")
++    if git("rev-list", "--merges", span) or not git("rev-list", span):
++        parser.error("Expected a nonempty linear downstream series")
++    if args.action == "export":
++        out = (args.out or ROOT / "boox-patches" / git("rev-parse", "--short", "HEAD")).resolve()
++        out.mkdir(parents=True, exist_ok=False)
++        print(git("format-patch", "--full-index", "--binary", "-o", str(out), span))
++        return
++    target = args.target
++    if not target or not re.fullmatch(STABLE + r"(?:(?:alpha|beta|rc)\d+)?", target):
++        parser.error("Specify a version tag")
++    if args.action == "stage" and (not re.fullmatch(STABLE, target) or version(target) <= version(base)):
++        parser.error("Only newer stable releases can be staged")
++    ref = "refs/tags/" + target
++    if subprocess.run(["git", "show-ref", "--verify", "--quiet", ref], cwd=ROOT).returncode:
++        git("fetch", "--no-tags", UPSTREAM, ref + ":" + ref)
++    print("Target:", target, git("rev-parse", ref + "^{commit}"))
++    ours = set(git("diff", "--name-only", base, "HEAD").splitlines())
++    theirs = set(git("diff", "--no-renames", "--name-only", base, ref).splitlines())
++    storage = sorted(path for path in theirs if path.endswith(("/SetupStorage.kt", "/CollectionHelper.kt", "/AndroidManifest.xml", "/SelectStoragePermissionsTest.kt")))
++    if storage:
++        print("Shared collection compatibility review:", *storage, sep="\n", flush=True)
++    print("Review overlapping files even after a clean merge:", *sorted(ours & theirs), sep="\n", flush=True)
++    if args.action == "check":
++        return subprocess.run(["git", "merge-tree", "--write-tree", "--merge-base=" + base, ref, "HEAD"], cwd=ROOT).returncode
++    dest = (args.out or ROOT.parent / ("boox-" + target)).resolve()
++    if dest.exists() or ROOT in dest.parents:
++        parser.error("Choose a new directory outside this checkout")
++    commits = git("rev-list", "--reverse", span).splitlines()
++    git("worktree", "add", "-b", "codex/boox-" + target, str(dest), ref)
++    print("Candidate:", dest, flush=True)
++    result = subprocess.run(["git", "cherry-pick", *commits], cwd=dest)
++    if result.returncode:
++        print("Resolve in the candidate directory, then git cherry-pick --continue or --abort")
++    else:
++        print("Build and test the candidate before publishing. No push or installation performed.")
++    return result.returncode
++
++
++if __name__ == "__main__":
++    try:
++        sys.exit(main())
++    except subprocess.CalledProcessError as exc:
++        sys.exit(exc.returncode)
+diff --git a/prepare_boox.py b/prepare_boox.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d6a01ac315c1997354de5415745ef110dc5d876
+--- /dev/null
++++ b/prepare_boox.py
+@@ -0,0 +1,43 @@
++from pathlib import Path
++import zipfile,hashlib,urllib.request,ssl,time
++tls = ssl.create_default_context()
++# Some BOOX mirrors select obsolete finite-field DH on Linux. Offer ECDHE only.
++tls.set_ciphers("ECDHE+AESGCM:ECDHE+CHACHA20:ECDHE+AES")
++dest=Path(__file__).parent/'boox'
++dest.mkdir(exist_ok=True)
++versions = {
++    'base': ('1.8.5.5', '28f0c936e1c8c99cb013cf8be5acf1091e35fe16268ae476b2f9a5edfd0c375c'),
++    'baselite': ('1.1.1.3', 'db1df8ad67173b41fea157f61f3b28bfe5a0ccf9ce458a7b8d032ac01dfa38f7'),
++    'geometry': ('1.1.3.4', '3020125c5fb9c1b4ad3236e70f7fa21498f18f110b2f781001958fc00f225524'),
++    'device': ('1.3.5.3', '955e8df4b3439e0a4e15f007f72d99c7ef2af3c7eed083a67e453cdaea9e1e0c'),
++    'penbrush': ('1.1.1.2', '6b946b2bdf18a906bb071ad2c59ca0c9630da8873a5dc1fcb705abb1e580f21d'),
++    'pennative': ('1.0.5', '44923b7fcd983bb9ea5139635d9f578c1c621c5dc4a1a0e38cfc0e66e2107d9e'),
++    'pen': ('1.5.4.4', '04140fd64a65442d3f1f0666a6880036c543078fafef51e57fa3bcf02d8a987c'),
++}
++for name,(v,digest) in versions.items():
++    archive=Path(name+'.aar')
++    if not archive.exists():
++        module='onyxsdk-'+name
++        url = f'https://repo.boox.com/repository/maven-public/com/onyx/android/sdk/{module}/{v}/{module}-{v}.aar'
++        print("Fetching", module, v, flush=True)
++        for attempt in range(3):
++            try:
++                with urllib.request.urlopen(url, context=tls, timeout=45) as response:
++                    data = response.read()
++                if hashlib.sha256(data).hexdigest() != digest:
++                    raise ValueError(name)
++                archive.write_bytes(data)
++                break
++            except OSError:
++                if attempt == 2:
++                    raise
++                time.sleep(2 ** attempt)
++    if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
++        raise ValueError(name)
++    # No SDK manifest permissions, components, or sample resources.
++    with zipfile.ZipFile(archive) as z:
++        (dest/(name+'.jar')).write_bytes(z.read('classes.jar'))
++        for path in z.namelist():
++            if path.startswith(('jni/arm64-v8a/','jni/armeabi-v7a/')) and path.endswith('.so'):
++                (dest/path).parent.mkdir(parents=True,exist_ok=True)
++                (dest/path).write_bytes(z.read(path))

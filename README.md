@@ -12,7 +12,7 @@ An independent E Ink fork of [AnkiDroid](https://github.com/ankidroid/Anki-Andro
 - **Refresh control.** Both reviewers use system refresh by default. Open Settings → BOOX settings to configure handwriting, partial updates or periodic full refreshes.
 - **Side-by-side use.** The BOOX build has a separate application ID. Where both apps can access the same shared collection directory, close one before opening the other. Existing collection locks remain in place.
 
-[中文使用与维护说明](BOOX.md) · [Stable upgrade builds](https://github.com/oscarcx123/AnkiDroid-BOOX/actions/workflows/boox-stable.yml)
+[R8 release](https://github.com/oscarcx123/AnkiDroid-BOOX/releases/tag/boox-v2.25.3-r8) · [Single R8 patch](patches/AnkiDroid-BOOX-2.25.3-R8.patch) · [中文使用与维护说明](BOOX.md) · [Stable upgrade builds](https://github.com/oscarcx123/AnkiDroid-BOOX/actions/workflows/boox-stable.yml)
 
 ## License
 
