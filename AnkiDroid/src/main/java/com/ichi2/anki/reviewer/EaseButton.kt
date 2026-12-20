@@ -64,7 +64,7 @@ class EaseButton(
         if (Themes.currentTheme == DayTheme.EINK) {
             easeTextView.text = "${rating.number + 1}  $label"
             easeTextView.paint.isFakeBoldText = true
-            val ink = if (rating == Rating.GOOD) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+            val ink = android.graphics.Color.BLACK
             easeTextView.setTextColor(ink)
             easeTimeView.setTextColor(ink)
         }
@@ -139,8 +139,8 @@ class EaseButton(
         layout.visibility = View.VISIBLE
         label = layout.context.getString(easeStringRes)
         easeTextView.text = label
-        setColor(backgroundColor)
         easeTextView.setTextColor(textColor)
         easeTimeView.setTextColor(textColor)
+        setColor(backgroundColor)
     }
 }

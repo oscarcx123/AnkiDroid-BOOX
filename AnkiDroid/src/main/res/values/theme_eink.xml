@@ -49,33 +49,33 @@
 
         <item name="againButtonBackground">@color/white</item>
         <item name="hardButtonBackground">@color/white</item>
-        <item name="goodButtonBackground">@color/black</item>
+        <item name="goodButtonBackground">@color/white</item>
         <item name="easyButtonBackground">@color/white</item>
         <item name="answerButtonTextColor">@color/black</item>
         <item name="againButtonTextColor">@color/black</item>
         <item name="hardButtonTextColor">@color/black</item>
-        <item name="goodButtonTextColor">@color/white</item>
+        <item name="goodButtonTextColor">@color/black</item>
         <item name="easyButtonTextColor">@color/black</item>
 
         <item name="againTextColor">@color/black</item>
         <item name="hardTextColor">@color/black</item>
         <item name="goodIconColor">@color/black</item>
-        <item name="goodTextColor">@color/white</item>
+        <item name="goodTextColor">@color/black</item>
         <item name="easyTextColor">@color/black</item>
 
         <item name="againBackgroundColor">@color/white</item>
         <item name="hardBackgroundColor">@color/white</item>
-        <item name="goodBackgroundColor">@color/black</item>
+        <item name="goodBackgroundColor">@color/white</item>
         <item name="easyBackgroundColor">@color/white</item>
 
         <item name="againButtonRef">@drawable/footer_button_all_eink</item>
         <item name="hardButtonRef">@drawable/footer_button_all_eink</item>
-        <item name="goodButtonRef">@drawable/boox_good</item>
+        <item name="goodButtonRef">@drawable/footer_button_all_eink</item>
         <item name="easyButtonRef">@drawable/footer_button_all_eink</item>
 
         <item name="againButtonRippleRef">@drawable/footer_button_all_eink_ripple</item>
         <item name="hardButtonRippleRef">@drawable/footer_button_all_eink_ripple</item>
-        <item name="goodButtonRippleRef">@drawable/boox_good</item>
+        <item name="goodButtonRippleRef">@drawable/footer_button_all_eink_ripple</item>
         <item name="easyButtonRippleRef">@drawable/footer_button_all_eink_ripple</item>
 
         <item name="showAnswerButtonBackground">@color/black</item>

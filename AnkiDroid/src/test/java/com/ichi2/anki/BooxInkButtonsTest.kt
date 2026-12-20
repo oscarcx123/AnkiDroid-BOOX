@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 @RunWith(AndroidJUnit4::class)
 class BooxInkButtonsTest {
     @Test
-    fun bothReviewersKeepStableNumbersAndReadableGoodButton() {
+    fun bothReviewersKeepStableNumbersAndUniformInkColors() {
         val previous = Themes.currentTheme
         try {
             Themes.currentTheme = DayTheme.EINK
@@ -40,10 +40,12 @@ class BooxInkButtonsTest {
                 }
                 assertEquals("${i + 1}  label", label.text.toString())
                 assertTrue(modern.text.toString().startsWith("1d\n${i + 1}  "))
-                val fg = if (rating == Rating.GOOD) Color.WHITE else Color.BLACK
-                assertEquals(fg, label.currentTextColor)
-                assertEquals(fg, time.currentTextColor)
-                assertEquals(fg, modern.currentTextColor)
+                assertEquals(Color.WHITE, modern.backgroundTintList?.defaultColor)
+                assertEquals(Color.BLACK, modern.strokeColor?.defaultColor)
+                assertTrue(modern.strokeWidth > 0)
+                assertEquals(Color.BLACK, label.currentTextColor)
+                assertEquals(Color.BLACK, time.currentTextColor)
+                assertEquals(Color.BLACK, modern.currentTextColor)
             }
         } finally {
             Themes.currentTheme = previous
