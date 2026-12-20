@@ -73,7 +73,7 @@
         android:title="@string/screen">
         <SwitchPreferenceCompat
             android:key="@string/safe_display_key"
-            android:defaultValue="false"
+            android:defaultValue="true"
             android:title="@string/remove_animations"
             android:summary="@string/remove_animations_summary"
             />
