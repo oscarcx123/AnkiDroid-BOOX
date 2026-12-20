@@ -24,9 +24,21 @@ internal class BooxInk(
 ) : View.OnAttachStateChangeListener,
     ViewTreeObserver.OnPreDrawListener,
     ViewTreeObserver.OnWindowFocusChangeListener {
+    var stylusOnly = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) {
+                stop()
+                announced = false
+            }
+            view.invalidate()
+        }
+
     private var helper: TouchHelper? = null
     private var failed = false
-    private var generation = 0
+
+    @Volatile private var generation = 0
     private val bounds = Rect()
     private val location = IntArray(2)
     private val overlayBounds = Rect()
@@ -64,7 +76,7 @@ internal class BooxInk(
     }
 
     override fun onPreDraw(): Boolean {
-        if (failed) return true
+        if (!stylusOnly || failed) return true
         val paint = brush()
         if (!view.isShown || !view.hasWindowFocus() || view.windowVisibility != View.VISIBLE ||
             paint == null || paint.strokeWidth <= 0 || !view.getLocalVisibleRect(bounds)
@@ -108,7 +120,7 @@ internal class BooxInk(
             h.setStrokeStyle(TouchHelper.STROKE_STYLE_PENCIL)
             h.setRawDrawingEnabled(true)
             Log.i(TAG, "Opened raw pen input, region=$region width=$width")
-            if (!announced) {
+            if (!announced && view.context.sharedPrefs().getBoolean("booxDebug", false)) {
                 announced = true
                 Toast.makeText(view.context, "BOOX · Pen SDK", Toast.LENGTH_SHORT).show()
             }
@@ -131,18 +143,26 @@ internal class BooxInk(
         failed = true
         stop()
         Log.w(TAG, "Using Android input", error)
-        Toast.makeText(view.context, "BOOX · Android fallback", Toast.LENGTH_SHORT).show()
+        if (view.context.sharedPrefs().getBoolean("booxDebug", false)) {
+            Toast.makeText(view.context, "BOOX · Android fallback", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun stop() {
         val h = helper ?: return
         helper = null
+        generation++
         BooxDisplay.penDown = false
         probe = null
         receivedStroke = false
-        generation++
         runCatching { h.setRawDrawingEnabled(false) }.onFailure { Log.w(TAG, "pause", it) }
         runCatching { h.closeRawDrawing() }.onFailure { Log.w(TAG, "close", it) }
+    }
+
+    fun blocksFinger(event: MotionEvent): Boolean {
+        if (!stylusOnly) return false
+        val tool = event.getToolType(event.actionIndex)
+        return tool != MotionEvent.TOOL_TYPE_STYLUS && tool != MotionEvent.TOOL_TYPE_ERASER
     }
 
     // Some firmware accepts openRawDrawing but only sends ordinary Android events.
@@ -197,14 +217,14 @@ internal class BooxInk(
             b: Boolean,
             p: TouchPoint?,
         ) {
-            BooxDisplay.penDown = true
+            if (generation == session) BooxDisplay.penDown = true
         }
 
         override fun onEndRawDrawing(
             b: Boolean,
             p: TouchPoint?,
         ) {
-            BooxDisplay.penDown = false
+            if (generation == session) BooxDisplay.penDown = false
         }
 
         override fun onRawDrawingTouchPointMoveReceived(p: TouchPoint?) = Unit

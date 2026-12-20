@@ -1,7 +1,9 @@
 <resources>
     <string name="pref_cat_boox">BOOX settings</string>
     <string name="boox_pen_title">Low-latency handwriting</string>
-    <string name="boox_pen_summary">For the whiteboard stylus. Restart your review to apply changes.</string>
+    <string name="boox_pen_summary">Accelerate stylus-only mode. Turn stylus mode off to write with a finger or pen using Android input.</string>
+    <string name="boox_debug_title">Debug</string>
+    <string name="boox_debug_summary">Show BOOX pen SDK and fallback messages.</string>
     <string name="boox_refresh_title">Card refresh</string>
     <string-array name="boox_refresh_labels">
         <item>System refresh only</item>

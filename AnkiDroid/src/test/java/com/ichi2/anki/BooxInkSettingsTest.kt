@@ -16,10 +16,10 @@ class BooxInkSettingsTest {
     @Test
     fun booxSettingsKeepExistingKeysAndDefaultToSystemRefresh() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val keys = setOf("booxRawPen", "booxRefresh")
+        val keys = setOf("booxRawPen", "booxRefresh", "booxDebug")
         assertTrue(PreferenceTestUtils.getKeysFromXml(context, R.xml.preferences_boox).containsAll(keys))
         assertTrue(PreferenceTestUtils.getKeysFromXml(context, R.xml.preferences_reviewing).none { it in keys })
         val defaults = PreferenceTestUtils.getAttrFromXml(context, R.xml.preferences_boox, "defaultValue")
-        assertEquals("-1", defaults.last())
+        assertEquals(listOf("true", "-1", "false"), defaults)
     }
 }

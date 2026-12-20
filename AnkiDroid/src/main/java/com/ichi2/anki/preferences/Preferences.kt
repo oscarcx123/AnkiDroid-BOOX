@@ -13,10 +13,8 @@ import android.os.Bundle
 import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.XmlRes
-import androidx.cardview.widget.CardView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.doOnPreDraw
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
@@ -41,9 +39,7 @@ import com.ichi2.anki.common.annotations.LegacyNotifications
 import com.ichi2.anki.common.utils.android.getResFromAttr
 import com.ichi2.anki.preferences.HeaderFragment.Companion.getHeaderKeyForFragment
 import com.ichi2.anki.reviewreminders.ScheduleRemindersFragment
-import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.utils.isWindowCompact
-import com.ichi2.themes.Themes
 import com.ichi2.utils.FragmentFactoryUtils
 import timber.log.Timber
 import kotlin.reflect.KClass
@@ -252,17 +248,8 @@ class PreferencesActivity :
                     v: View,
                     savedInstanceState: Bundle?,
                 ) {
-                    if (Themes.currentTheme == DayTheme.EINK && (f is HeaderFragment || f is SearchPreferenceFragment)) {
-                        // The header search row is bound by RecyclerView after fragment creation.
-                        v.doOnPreDraw {
-                            v.findViewById<CardView>(com.bytehamster.lib.preferencesearch.R.id.search_card)?.apply {
-                                cardElevation = 0f
-                                setCardBackgroundColor(android.graphics.Color.WHITE)
-                                foreground = context.getDrawable(R.drawable.boox_search_outline)
-                            }
-                        }
-                    }
                     if (f !is SearchPreferenceFragment) return
+                    v.applyBooxSearchOutline()
                     val recyclerView = v.findViewById<RecyclerView>(com.bytehamster.lib.preferencesearch.R.id.list)
                     ViewCompat.setOnApplyWindowInsetsListener(recyclerView) { view, insets ->
                         val bars =

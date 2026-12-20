@@ -5,12 +5,16 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
 import androidx.annotation.DrawableRes
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+import com.ichi2.anki.preferences.applyBooxSearchOutline
 import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.themes.Themes
 import org.junit.Test
@@ -28,7 +32,24 @@ class BooxInkToolbarTest {
         try {
             Themes.currentTheme = DayTheme.EINK
             val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.Theme_Light_Eink)
-            for (button in listOf(MaterialButton(context), ExtendedFloatingActionButton(context))) {
+            val study =
+                LayoutInflater
+                    .from(context)
+                    .inflate(R.layout.fragment_study_options, FrameLayout(context), false)
+                    .findViewById<MaterialButton>(R.id.studyoptions_start)
+            study.applyInkStudyButton()
+            val surface = createBitmap(400, 96)
+            study.measure(
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(96, View.MeasureSpec.EXACTLY),
+            )
+            study.layout(0, 0, 400, 96)
+            study.draw(Canvas(surface))
+            assertEquals(Color.WHITE, surface.getPixel(60, 48))
+            assertEquals(Color.BLACK, surface.getPixel(200, 0))
+            assertEquals(Color.BLACK, study.currentTextColor)
+            assertTrue((20..76).any { y -> (110..290).any { x -> surface.getPixel(x, y) == Color.BLACK } })
+            for (button in listOf(ExtendedFloatingActionButton(context))) {
                 button.applyInkOutline()
                 assertEquals(Color.WHITE, button.backgroundTintList?.defaultColor)
                 assertEquals(Color.BLACK, button.currentTextColor)
@@ -36,6 +57,37 @@ class BooxInkToolbarTest {
                 assertEquals(Color.BLACK, button.strokeColor?.defaultColor)
                 assertTrue(button.strokeWidth > 0)
             }
+        } finally {
+            Themes.currentTheme = previous
+        }
+    }
+
+    @Test
+    fun searchOutlineAndCountDividerAreBlack() {
+        val previous = Themes.currentTheme
+        try {
+            Themes.currentTheme = DayTheme.EINK
+            val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.Theme_Light_Eink)
+            val row =
+                LayoutInflater
+                    .from(
+                        context,
+                    ).inflate(com.bytehamster.lib.preferencesearch.R.layout.searchpreference_preference, FrameLayout(context), false)
+            row.applyBooxSearchOutline()
+            val card = row.findViewById<View>(com.bytehamster.lib.preferencesearch.R.id.search_card)
+            val bitmap = createBitmap(480, 96)
+            card.measure(
+                View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(96, View.MeasureSpec.EXACTLY),
+            )
+            card.layout(0, 0, 480, 96)
+            card.draw(Canvas(bitmap))
+            for ((x, y) in listOf(0 to 48, 479 to 48, 240 to 0, 240 to 95)) {
+                assertEquals(Color.BLACK, bitmap.getPixel(x, y), "search border at $x, $y")
+            }
+            val counts = render(R.drawable.boox_counts_bar)
+            assertEquals(Color.WHITE, counts[48])
+            assertEquals(Color.BLACK, counts[95 * 96 + 48])
         } finally {
             Themes.currentTheme = previous
         }

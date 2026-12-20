@@ -5,6 +5,7 @@ package com.ichi2.anki.ui.windows.reviewer.whiteboard
 import android.content.SharedPreferences
 import android.graphics.Color
 import androidx.core.content.edit
+import com.ichi2.anki.BooxDisplay
 import com.ichi2.utils.toRGBAHex
 
 /**
@@ -71,7 +72,7 @@ class WhiteboardRepository(
         set(value) = sharedPreferences.edit { putString(KEY_ERASER_MODE, value.name) }
 
     var stylusOnlyMode: Boolean
-        get() = sharedPreferences.getBoolean(KEY_STYLUS_ONLY_MODE, false)
+        get() = sharedPreferences.getBoolean(KEY_STYLUS_ONLY_MODE, BooxDisplay.supported)
         set(value) = sharedPreferences.edit { putBoolean(KEY_STYLUS_ONLY_MODE, value) }
 
     var toolbarAlignment: ToolbarAlignment

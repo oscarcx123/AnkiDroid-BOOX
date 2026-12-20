@@ -132,6 +132,7 @@ import com.ichi2.anki.snackbar.showSnackbar
 import com.ichi2.anki.startup.ensureStorageIsReady
 import com.ichi2.anki.ui.internationalization.sentenceCase
 import com.ichi2.anki.ui.windows.reviewer.ReviewerFragment
+import com.ichi2.anki.ui.windows.reviewer.whiteboard.WhiteboardRepository
 import com.ichi2.anki.utils.ext.cardStatsNoCardClean
 import com.ichi2.anki.utils.ext.flag
 import com.ichi2.anki.utils.ext.getLongOrNull
@@ -505,6 +506,7 @@ open class Reviewer :
         }
         findViewById<View>(R.id.top_bar).also { topBar ->
             // in BUTTONS_ONLY, the counts bar sits at the top of the window
+            if (Themes.currentTheme == DayTheme.EINK) topBar.setBackgroundResource(R.drawable.boox_counts_bar)
             val baseTopPadding = topBar.paddingTop
             // top padding is added to stop the counts appearing inside rounded corners
             // TODO: left padding could be used; but this screen is deprecated
@@ -735,8 +737,6 @@ open class Reviewer :
             val whiteboardVisibility = MetaDB.getWhiteboardVisibility(this, parentDid)
             setWhiteboardEnabledState(true)
             setWhiteboardVisibility(whiteboardVisibility)
-            toggleStylus = MetaDB.getWhiteboardStylusState(this, parentDid)
-            whiteboard!!.toggleStylus = toggleStylus
         }
 
         val isMicToolbarEnabled = MetaDB.getMicToolbarState(this, parentDid)
@@ -863,7 +863,11 @@ open class Reviewer :
                 Timber.i("Reviewer:: Stylus set to %b", !toggleStylus)
                 toggleStylus = !toggleStylus
                 whiteboard!!.toggleStylus = toggleStylus
-                MetaDB.storeWhiteboardStylusState(this, parentDid, toggleStylus)
+                if (BooxDisplay.supported) {
+                    WhiteboardRepository(sharedPrefs()).stylusOnlyMode = toggleStylus
+                } else {
+                    MetaDB.storeWhiteboardStylusState(this, parentDid, toggleStylus)
+                }
                 refreshActionBar()
             }
             R.id.action_toggle_whiteboard -> {
@@ -2002,6 +2006,14 @@ open class Reviewer :
             createInstance(this, true, this).also { whiteboard ->
                 this.whiteboard = whiteboard
             }
+
+        toggleStylus =
+            if (BooxDisplay.supported) {
+                WhiteboardRepository(sharedPrefs()).stylusOnlyMode
+            } else {
+                MetaDB.getWhiteboardStylusState(this, parentDid)
+            }
+        whiteboard.toggleStylus = toggleStylus
 
         // We use the pen color of the selected deck at the time the whiteboard is enabled.
         // This is how all other whiteboard settings are

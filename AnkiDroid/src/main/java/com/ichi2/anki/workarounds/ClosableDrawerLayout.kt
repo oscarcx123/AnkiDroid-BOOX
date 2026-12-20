@@ -7,6 +7,7 @@ package androidx.drawerlayout.widget
 
 import android.content.Context
 import android.util.AttributeSet
+import androidx.core.view.GravityCompat
 
 class ClosableDrawerLayout : DrawerLayout {
     private var animationEnabled = true
@@ -21,12 +22,11 @@ class ClosableDrawerLayout : DrawerLayout {
 
     // This is called internally (onTouchEvent outside the control will close it), so we need it here
     public override fun closeDrawers(peekingOnly: Boolean) {
-        // TODO: This fails due to #7344 - tapping on the left side partially opens the menu and blocks the UI
-        // permanently. I didn't work too hard on resolving this, but it didn't seem like a simple fix.
-
-        // if (!mAnimationEnabled) {
-        //     closeDrawer(GravityCompat.START, false);
-        // }
+        // Leave partial edge peeks to DrawerLayout so its drag state is reset normally.
+        if (!animationEnabled && !peekingOnly && isDrawerOpen(GravityCompat.START)) {
+            closeDrawer(GravityCompat.START, false)
+            return
+        }
         super.closeDrawers(peekingOnly)
     }
 }

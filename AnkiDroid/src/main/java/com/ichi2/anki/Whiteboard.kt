@@ -72,7 +72,12 @@ class Whiteboard(
     private var secondFingerWithinTapTolerance = false
 
     var reviewerEraserModeIsToggledOn = false
-    var toggleStylus = false
+    var toggleStylus: Boolean
+        get() = boox.stylusOnly
+        set(value) {
+            boox.stylusOnly = value
+        }
+
     var isCurrentlyDrawing = false
         private set
 
@@ -99,7 +104,10 @@ class Whiteboard(
      * @param event The motion event.
      * @return True if the event was handled, false otherwise
      */
-    fun handleTouchEvent(event: MotionEvent): Boolean = boox.consumes(event) || handleDrawEvent(event) || handleMultiTouchEvent(event)
+    fun handleTouchEvent(event: MotionEvent): Boolean {
+        if (boox.blocksFinger(event)) return true
+        return boox.consumes(event) || handleDrawEvent(event) || handleMultiTouchEvent(event)
+    }
 
     /**
      * Handle motion events to draw using the touch screen. Only simple touch events are processed,
@@ -115,9 +123,6 @@ class Whiteboard(
         if (event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_ERASER || reviewerEraserModeIsToggledOn) {
             eraseTouchedStroke(event)
             return true
-        }
-        if (event.getToolType(event.actionIndex) != MotionEvent.TOOL_TYPE_STYLUS && toggleStylus) {
-            return false
         }
         return when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

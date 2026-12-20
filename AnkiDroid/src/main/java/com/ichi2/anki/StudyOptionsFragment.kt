@@ -196,7 +196,7 @@ class StudyOptionsFragment :
         reviewBuryText = studyOptionsView.findViewById(R.id.studyoptions_review_bury)
         buttonStart =
             studyOptionsView.findViewById<MaterialButton>(R.id.studyoptions_start).apply {
-                applyInkOutline()
+                applyInkStudyButton()
                 setOnClickListener(buttonClickListener)
             }
         totalNewCardsCount = studyOptionsView.findViewById(R.id.studyoptions_total_new_count)

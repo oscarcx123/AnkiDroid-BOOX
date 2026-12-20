@@ -16,4 +16,9 @@
         android:entryValues="@array/boox_refresh_values"
         android:defaultValue="-1"
         app:useSimpleSummaryProvider="true" />
+    <SwitchPreferenceCompat
+        android:key="booxDebug"
+        android:title="@string/boox_debug_title"
+        android:summary="@string/boox_debug_summary"
+        android:defaultValue="false" />
 </PreferenceScreen>

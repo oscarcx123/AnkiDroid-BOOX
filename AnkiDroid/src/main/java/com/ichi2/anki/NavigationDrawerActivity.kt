@@ -50,8 +50,10 @@ import com.ichi2.anki.common.destinations.toIntent
 import com.ichi2.anki.common.preferences.sharedPrefs
 import com.ichi2.anki.common.utils.android.HandlerUtils
 import com.ichi2.anki.dialogs.help.HelpDialog
+import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.utils.ext.showDialogFragment
 import com.ichi2.anki.workarounds.FullDraggableContainerFix
+import com.ichi2.themes.Themes
 import com.ichi2.utils.IntentUtil
 import timber.log.Timber
 import com.ichi2.anki.common.android.R as CommonR
@@ -155,8 +157,12 @@ abstract class NavigationDrawerActivity(
     protected fun initNavigationDrawer(mainView: View = findViewById(android.R.id.content)) {
         // Create inherited navigation drawer layout here so that it can be used by parent class
         drawerLayout = mainView.findViewById(R.id.drawer_layout)
-        // set a custom shadow that overlays the main content when the drawer opens
-        drawerLayout.setDrawerShadow(R.drawable.drawer_shadow, GravityCompat.START)
+        if (Themes.currentTheme == DayTheme.EINK) {
+            drawerLayout.setScrimColor(android.graphics.Color.TRANSPARENT)
+            drawerLayout.drawerElevation = 0f
+        } else {
+            drawerLayout.setDrawerShadow(R.drawable.drawer_shadow, GravityCompat.START)
+        }
         // Force transparent status bar with primary dark color underlaid so that the drawer displays under status bar
         window.statusBarColor = getColor(R.color.transparent)
         drawerLayout.setStatusBarBackgroundColor(
@@ -169,6 +175,7 @@ abstract class NavigationDrawerActivity(
         // Setup toolbar and hamburger
         navigationView =
             drawerLayout.findViewById<NavigationView>(R.id.navdrawer_items_container).apply {
+                if (Themes.currentTheme == DayTheme.EINK) setBackgroundColor(android.graphics.Color.WHITE)
                 setNavigationItemSelectedListener(this@NavigationDrawerActivity)
                 menu.findItem(R.id.nav_decks)?.title = TR.actionsDecks()
                 menu.findItem(R.id.nav_stats)?.title = TR.statisticsTitle()
@@ -215,11 +222,11 @@ abstract class NavigationDrawerActivity(
                 }
             }
         if (drawerLayout is ClosableDrawerLayout) {
-            (drawerLayout as ClosableDrawerLayout).setAnimationEnabled(animationEnabled())
+            (drawerLayout as ClosableDrawerLayout).setAnimationEnabled(Themes.currentTheme != DayTheme.EINK)
         } else {
             Timber.w("Unexpected Drawer layout - could not modify navigation animation")
         }
-        drawerToggle.isDrawerSlideAnimationEnabled = animationEnabled()
+        drawerToggle.isDrawerSlideAnimationEnabled = animateDrawer()
         drawerLayout.addDrawerListener(drawerToggle)
 
         enablePostShortcut(this)
@@ -473,12 +480,14 @@ abstract class NavigationDrawerActivity(
         }
     }
 
+    private fun animateDrawer(): Boolean = Themes.currentTheme != DayTheme.EINK && animationEnabled()
+
     private fun openDrawer() {
-        drawerLayout.openDrawer(GravityCompat.START, animationEnabled())
+        drawerLayout.openDrawer(GravityCompat.START, animateDrawer())
     }
 
     private fun closeDrawer() {
-        drawerLayout.closeDrawer(GravityCompat.START, animationEnabled())
+        drawerLayout.closeDrawer(GravityCompat.START, animateDrawer())
     }
 
     override fun onKeyDown(

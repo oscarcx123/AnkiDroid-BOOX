@@ -21,3 +21,13 @@ internal fun MaterialButton.applyInkOutline() {
     iconTint = ink
     setTextColor(ink)
 }
+
+internal fun MaterialButton.applyInkStudyButton() {
+    if (Themes.currentTheme != DayTheme.EINK) return
+    backgroundTintList = null
+    setBackgroundResource(R.drawable.boox_study_button)
+    backgroundTintList = null
+    stateListAnimator = null
+    elevation = 0f
+    setTextColor(Color.BLACK)
+}

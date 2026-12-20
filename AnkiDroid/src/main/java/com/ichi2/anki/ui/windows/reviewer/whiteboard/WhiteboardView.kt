@@ -33,7 +33,11 @@ class WhiteboardView : View {
     var onEraseGestureEnd: (() -> Unit)? = null
     var isEraserActive: Boolean = false
     var eraserMode: EraserMode = EraserMode.INK
-    var isStylusOnlyMode: Boolean = false
+    var isStylusOnlyMode: Boolean
+        get() = boox.stylusOnly
+        set(value) {
+            boox.stylusOnly = value
+        }
 
     private val currentPath = SmoothPath()
     private val currentPaint =
@@ -116,17 +120,13 @@ class WhiteboardView : View {
      * Ignores finger input if stylus-only mode is enabled.
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (boox.consumes(event)) return true
+        if (boox.blocksFinger(event) || boox.consumes(event)) return true
         if (event.pointerCount >= 2) {
             isDrawing = false
             currentPath.reset()
             invalidate()
 
             return multiTouchDetector.onTouchEvent(event)
-        }
-
-        if (isStylusOnlyMode && event.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) {
-            return false
         }
 
         val touchX = event.x
