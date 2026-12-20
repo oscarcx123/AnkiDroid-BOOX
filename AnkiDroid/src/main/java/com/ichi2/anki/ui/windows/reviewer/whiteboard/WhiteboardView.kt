@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.graphics.createBitmap
+import com.ichi2.anki.BooxInk
 import com.ichi2.anki.R
 import com.ichi2.anki.ui.windows.reviewer.whiteboard.SmoothPath.Companion.drawPath
 import timber.log.Timber
@@ -47,6 +48,9 @@ class WhiteboardView : View {
         Paint(currentPaint).apply {
             color = context.getColor(R.color.whiteboard_eraser)
         }
+    private val boox = BooxInk(this, { if (isEraserActive) null else currentPaint }, R.id.whiteboard_toolbar) {
+        onNewPath?.invoke(it)
+    }
     private var history: List<DrawingAction> = emptyList()
     private lateinit var bufferCanvas: Canvas
     private lateinit var bufferBitmap: Bitmap
@@ -111,6 +115,7 @@ class WhiteboardView : View {
      * Ignores finger input if stylus-only mode is enabled.
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (boox.consumes(event)) return true
         if (event.pointerCount >= 2) {
             isDrawing = false
             currentPath.reset()

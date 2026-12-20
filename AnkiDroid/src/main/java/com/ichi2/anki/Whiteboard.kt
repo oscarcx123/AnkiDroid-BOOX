@@ -99,7 +99,7 @@ class Whiteboard(
      * @param event The motion event.
      * @return True if the event was handled, false otherwise
      */
-    fun handleTouchEvent(event: MotionEvent): Boolean = handleDrawEvent(event) || handleMultiTouchEvent(event)
+    fun handleTouchEvent(event: MotionEvent): Boolean = boox.consumes(event) || handleDrawEvent(event) || handleMultiTouchEvent(event)
 
     /**
      * Handle motion events to draw using the touch screen. Only simple touch events are processed,
@@ -616,5 +616,12 @@ class Whiteboard(
         activity.findViewById<View>(R.id.stroke_width).apply {
             setOnClickListener { view: View -> onClick(view) }
         }
+    }
+
+    private val boox = BooxInk(this, { if (reviewerEraserModeIsToggledOn || colorPalette.isShown) null else paint }) { stroke ->
+        val action = DrawPath(stroke, Paint(paint))
+        action.apply(canvas)
+        undo.add(action)
+        if (undo.size() == 1) ankiActivity.invalidateOptionsMenu()
     }
 }
