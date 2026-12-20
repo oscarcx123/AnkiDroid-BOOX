@@ -58,6 +58,9 @@ def main():
     print("Target:", target, git("rev-parse", ref + "^{commit}"))
     ours = set(git("diff", "--name-only", base, "HEAD").splitlines())
     theirs = set(git("diff", "--no-renames", "--name-only", base, ref).splitlines())
+    storage = sorted(path for path in theirs if path.endswith(("/SetupStorage.kt", "/CollectionHelper.kt", "/AndroidManifest.xml", "/SelectStoragePermissionsTest.kt")))
+    if storage:
+        print("Shared collection compatibility review:", *storage, sep="\n", flush=True)
     print("Review overlapping files even after a clean merge:", *sorted(ours & theirs), sep="\n", flush=True)
     if args.action == "check":
         return subprocess.run(["git", "merge-tree", "--write-tree", "--merge-base=" + base, ref, "HEAD"], cwd=ROOT).returncode

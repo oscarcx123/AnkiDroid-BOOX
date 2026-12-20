@@ -1,3 +1,13 @@
+# AnkiDroid BOOX
+
+独立维护的 AnkiDroid 墨水屏适配版。支持 BOOX 配套笔低延迟手写，已在 Note X3S 上验证。应用可与原版共存。若两个应用指向同一牌库，请先退出一个，再打开另一个。
+
+[安装与升级说明](BOOX.md) · [自动构建](https://github.com/oscarcx123/AnkiDroid-BOOX/actions/workflows/boox-stable.yml) · [上游源码](https://github.com/ankidroid/Anki-Android)
+
+Independent E Ink fork with AI-assisted changes. The upstream documentation below describes the original app. Its download badges point to upstream builds.
+
+---
+
 <p align="center">
 <img alt="" src="docs/graphics/logos/banner_readme.png"/>
 </p>
