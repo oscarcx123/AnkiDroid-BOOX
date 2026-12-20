@@ -72,3 +72,8 @@ hs_err_pid*
 
 # Claude Code related
 /.claude/worktrees/
+
+# Local ONYX SDK and build output
+/boox/
+/*.aar
+/boox-patches/
