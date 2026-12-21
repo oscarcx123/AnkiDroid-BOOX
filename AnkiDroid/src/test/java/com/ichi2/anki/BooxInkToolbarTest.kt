@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.ichi2.anki
 
+import android.app.Activity
 import android.content.Context
+import android.content.DialogInterface
 import android.graphics.Canvas
 import android.graphics.Color
 import android.view.ContextThemeWrapper
@@ -19,6 +21,7 @@ import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.themes.Themes
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -26,6 +29,48 @@ import kotlin.test.assertTrue
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BooxInkToolbarTest {
+    @Test
+    @Suppress("DEPRECATION")
+    fun syncCancelHasBlackTextOnWhiteAndStillCancels() {
+        val previous = Themes.currentTheme
+        try {
+            Themes.currentTheme = DayTheme.EINK
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val activity = controller.get()
+                activity.setTheme(R.style.Theme_Light_Eink)
+                val dialog = android.app.ProgressDialog(activity, R.style.AppCompatProgressDialogStyle)
+                var cancelled = false
+                dialog.setButton(DialogInterface.BUTTON_NEGATIVE, activity.getString(R.string.dialog_cancel)) { _, _ -> cancelled = true }
+                dialog.show()
+                try {
+                    val button = dialog.getButton(DialogInterface.BUTTON_NEGATIVE)
+                    val surface = createBitmap(320, 96)
+                    button.measure(
+                        View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(96, View.MeasureSpec.EXACTLY),
+                    )
+                    button.layout(0, 0, 320, 96)
+                    button.applyInkActionButton()
+                    for (pressed in listOf(false, true)) {
+                        button.isPressed = pressed
+                        button.draw(Canvas(surface))
+                        assertEquals(Color.WHITE, surface.getPixel(34, 48))
+                        assertEquals(Color.BLACK, button.currentTextColor)
+                        assertTrue((15..80).any { y -> (50..270).any { x -> surface.getPixel(x, y) == Color.BLACK } })
+                    }
+                    button.performClick()
+                    org.robolectric.shadows.ShadowLooper
+                        .idleMainLooper()
+                    assertTrue(cancelled)
+                } finally {
+                    dialog.dismiss()
+                }
+            }
+        } finally {
+            Themes.currentTheme = previous
+        }
+    }
+
     @Test
     fun homeActionsHaveWhiteFillAndBlackOutlines() {
         val previous = Themes.currentTheme
@@ -37,7 +82,7 @@ class BooxInkToolbarTest {
                     .from(context)
                     .inflate(R.layout.fragment_study_options, FrameLayout(context), false)
                     .findViewById<MaterialButton>(R.id.studyoptions_start)
-            study.applyInkStudyButton()
+            study.applyInkActionButton()
             val surface = createBitmap(400, 96)
             study.measure(
                 View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),

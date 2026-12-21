@@ -503,6 +503,9 @@ suspend fun <T> withProgressDialog(
                         """.trimMargin(),
                     )
                     dialog.show()
+                    if (manualCancelButton != null) {
+                        dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.applyInkActionButton()
+                    }
                     AnkiDroidApp.instance.progressDialogShown = true
                     dialogIsOurs = true
                 } else {

@@ -23,6 +23,6 @@ class BooxSettingsFragment : SettingsFragment() {
     }
 
     private companion object {
-        const val BOOX_REVISION = 8
+        const val BOOX_REVISION = 9
     }
 }

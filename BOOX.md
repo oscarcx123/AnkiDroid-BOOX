@@ -29,18 +29,18 @@
 
 [BOOX stable upgrade](https://github.com/oscarcx123/AnkiDroid-BOOX/actions/workflows/boox-stable.yml) 每天 03:23 UTC 查询上游最新正式 Release。当前基线为 v2.25.3。定时任务跳过基线和已有未过期产物的相同构建。手动 Run workflow 可随时重建最新正式版。
 
-唯一输入补丁为 [AnkiDroid-BOOX-2.25.3-R8.patch](patches/AnkiDroid-BOOX-2.25.3-R8.patch)。脚本检查 SHA-256，从 AnkiDroid 官方仓库获取对应标签，使用临时 Git 索引应用补丁，在独立目录构建。基线必须精确还原 R8 源码树。较新版本使用 Git 三方合并，冲突或编译失败时任务停止，不发布残缺的 APK。无需逐条重放旧提交。
+唯一输入补丁为 [AnkiDroid-BOOX-2.25.3-R9.patch](patches/AnkiDroid-BOOX-2.25.3-R9.patch)。脚本检查 SHA-256，从 AnkiDroid 官方仓库获取对应标签，使用临时 Git 索引应用补丁，在独立目录构建。基线必须精确还原 R9 源码树。较新版本使用 Git 三方合并，冲突或编译失败时任务停止，不发布残缺的 APK。无需逐条重放旧提交。
 
 Actions 产物包括源码、单个补丁、Git bundle、临时签名的 ARM64 APK、提交信息和校验值，保留 30 天。发布版和云端临时签名通常不同。工作流不推送源码、不自动发布、不运行全套测试，也不操作设备。
 
 在本维护分支根目录运行以下命令。用目标正式版替换 vX.Y.Z，stage 需要配置 Git 作者身份和一个全新的输出目录。
 
     python boox_update.py latest
-    python boox_update.py export --out ../export-R8
+    python boox_update.py export --out ../export-R9
     python boox_update.py check vX.Y.Z
     python boox_update.py stage vX.Y.Z --out ../candidate
 
-本地 latest 按正式版本标签排序，云端按 GitHub 最新正式 Release 选择版本。export 复制已冻结的补丁。check 只试打，不改当前工作目录。stage 创建独立的 detached HEAD 工作树，生成一个以官方标签为父提交的候选提交。需要长期保存时，在候选目录新建分支。后续维护命令仍从本维护分支执行，因为候选目录包含 R8 冻结时的脚本。
+本地 latest 按正式版本标签排序，云端按 GitHub 最新正式 Release 选择版本。export 复制已冻结的补丁。check 只试打，不改当前工作目录。stage 创建独立的 detached HEAD 工作树，生成一个以官方标签为父提交的候选提交。需要长期保存时，在候选目录新建分支。后续维护命令仍从本维护分支执行，因为候选目录包含 R9 冻结时的脚本。
 
 发布新修订时，从上游基线和实际应用源码提交导出完整二进制差异，替换仓库内的单个补丁并更新 boox_update.py 中的版本、路径、文件摘要和源码树摘要，以及工作流的基线判断。不要把补丁自身递归打进补丁。GitHub Actions 的启停状态由仓库设置管理。
 

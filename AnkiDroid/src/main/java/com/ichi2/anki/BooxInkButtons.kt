@@ -3,6 +3,7 @@ package com.ichi2.anki
 
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.widget.Button
 import com.google.android.material.button.MaterialButton
 import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.themes.Themes
@@ -22,7 +23,7 @@ internal fun MaterialButton.applyInkOutline() {
     setTextColor(ink)
 }
 
-internal fun MaterialButton.applyInkStudyButton() {
+internal fun Button.applyInkActionButton() {
     if (Themes.currentTheme != DayTheme.EINK) return
     backgroundTintList = null
     setBackgroundResource(R.drawable.boox_study_button)

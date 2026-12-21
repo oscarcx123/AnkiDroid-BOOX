@@ -24,9 +24,9 @@ def version(tag):
 
 
 BASE = "v2.25.3"
-PATCH = ROOT / "patches" / "AnkiDroid-BOOX-2.25.3-R8.patch"
-DIGEST = "2c5f05a88eaf1715e6a209383895ba65802b15e6bfe6dcdfa8e52aadf23e4d17"
-R8_TREE = "0509ec72a2571880d494b4d14652bea6315c67df"
+PATCH = ROOT / "patches" / "AnkiDroid-BOOX-2.25.3-R9.patch"
+DIGEST = "2e6774da205f434bf0dbac22a79f1a3ca46d7ac639ae741b688935a9389e9f83"
+R9_TREE = "d7aabb020c44fcd2ab1bfd7605ff3812552017ce"
 
 
 def apply_patch(target, dest=None):
@@ -43,11 +43,11 @@ def apply_patch(target, dest=None):
             command.append("--3way")
         subprocess.run([*command, str(PATCH)], cwd=ROOT, env=env, check=True)
         tree = subprocess.check_output(["git", "write-tree"], cwd=ROOT, env=env, text=True).strip()
-    if target == BASE and tree != R8_TREE:
-        raise SystemExit("The patched tree differs from the verified R8 source")
+    if target == BASE and tree != R9_TREE:
+        raise SystemExit("The patched tree differs from the verified R9 source")
     print("Patched tree:", tree, flush=True)
     if dest is not None:
-        candidate = git("commit-tree", tree, "-p", commit, "-m", f"Apply BOOX R8 to {target}")
+        candidate = git("commit-tree", tree, "-p", commit, "-m", f"Apply BOOX R9 to {target}")
         git("worktree", "add", "--detach", str(dest), candidate)
         print("Candidate:", dest)
 
@@ -69,7 +69,7 @@ def main():
     if hashlib.sha256(PATCH.read_bytes()).hexdigest() != DIGEST:
         parser.error("BOOX patch checksum mismatch")
     if args.action == "export":
-        out = (args.out or ROOT / "boox-patches" / "R8").resolve()
+        out = (args.out or ROOT / "boox-patches" / "R9").resolve()
         out.mkdir(parents=True, exist_ok=False)
         print(shutil.copyfile(PATCH, out / PATCH.name))
         return

@@ -681,15 +681,16 @@ index 0000000000000000000000000000000000000000..8c2d658b3fc1ffc7b7a7ec72fcb82083
 +}
 diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/BooxInkButtons.kt b/AnkiDroid/src/main/java/com/ichi2/anki/BooxInkButtons.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..003dbef359f4e222a0a05b8269a31e511c56e179
+index 0000000000000000000000000000000000000000..8f62cd91554fc6582e8dea6a7adafb746106b736
 --- /dev/null
 +++ b/AnkiDroid/src/main/java/com/ichi2/anki/BooxInkButtons.kt
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,34 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package com.ichi2.anki
 +
 +import android.content.res.ColorStateList
 +import android.graphics.Color
++import android.widget.Button
 +import com.google.android.material.button.MaterialButton
 +import com.ichi2.anki.settings.enums.DayTheme
 +import com.ichi2.themes.Themes
@@ -709,7 +710,7 @@ index 0000000000000000000000000000000000000000..003dbef359f4e222a0a05b8269a31e51
 +    setTextColor(ink)
 +}
 +
-+internal fun MaterialButton.applyInkStudyButton() {
++internal fun Button.applyInkActionButton() {
 +    if (Themes.currentTheme != DayTheme.EINK) return
 +    backgroundTintList = null
 +    setBackgroundResource(R.drawable.boox_study_button)
@@ -718,6 +719,20 @@ index 0000000000000000000000000000000000000000..003dbef359f4e222a0a05b8269a31e51
 +    elevation = 0f
 +    setTextColor(Color.BLACK)
 +}
+diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/CoroutineHelpers.kt b/AnkiDroid/src/main/java/com/ichi2/anki/CoroutineHelpers.kt
+index 5b796901ce24a37dce9ef3d6b4b0482e768d186c..294bf073cab0c9b4b2775dd4cb493172ec87bc43 100644
+--- a/AnkiDroid/src/main/java/com/ichi2/anki/CoroutineHelpers.kt
++++ b/AnkiDroid/src/main/java/com/ichi2/anki/CoroutineHelpers.kt
+@@ -503,6 +503,9 @@ suspend fun <T> withProgressDialog(
+                         """.trimMargin(),
+                     )
+                     dialog.show()
++                    if (manualCancelButton != null) {
++                        dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.applyInkActionButton()
++                    }
+                     AnkiDroidApp.instance.progressDialogShown = true
+                     dialogIsOurs = true
+                 } else {
 diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt b/AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt
 index f0c50576e3667a932790699a87dbce63b2f138bf..712fe83103b0da4242a700f518f0448ab9ff7abd 100644
 --- a/AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt
@@ -987,7 +1002,7 @@ index bd00120241c15f04f844df1ad67bcad30759960c..5d959963c8b9f0bcdfc0b4d57c5713f3
          // This is how all other whiteboard settings are
          val whiteboardPenColor = MetaDB.getWhiteboardPenColor(this, parentDid).fromPreferences()
 diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/StudyOptionsFragment.kt b/AnkiDroid/src/main/java/com/ichi2/anki/StudyOptionsFragment.kt
-index 20eb6f92307d2236feb7e2310350805716c068e6..a8e7328a4efb98c28d1a1e02d48c9fcc1851238c 100644
+index 20eb6f92307d2236feb7e2310350805716c068e6..78ceee6cca16973971c2bb86787244339eec8037 100644
 --- a/AnkiDroid/src/main/java/com/ichi2/anki/StudyOptionsFragment.kt
 +++ b/AnkiDroid/src/main/java/com/ichi2/anki/StudyOptionsFragment.kt
 @@ -13,7 +13,6 @@ import android.view.MenuInflater
@@ -1021,7 +1036,7 @@ index 20eb6f92307d2236feb7e2310350805716c068e6..a8e7328a4efb98c28d1a1e02d48c9fcc
          buttonStart =
 -            studyOptionsView.findViewById<Button>(R.id.studyoptions_start).apply {
 +            studyOptionsView.findViewById<MaterialButton>(R.id.studyoptions_start).apply {
-+                applyInkStudyButton()
++                applyInkActionButton()
                  setOnClickListener(buttonClickListener)
              }
          totalNewCardsCount = studyOptionsView.findViewById(R.id.studyoptions_total_new_count)
@@ -1119,7 +1134,7 @@ index 0000000000000000000000000000000000000000..f6ddfe3700d68f0dd0e90e48e2adbdff
 +}
 diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/preferences/BooxSettingsFragment.kt b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/BooxSettingsFragment.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..d3192c9c341655ed59aab5e5b2323121df0b7436
+index 0000000000000000000000000000000000000000..96138a7b5c03e7549a33aa457f9af9dfab15b039
 --- /dev/null
 +++ b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/BooxSettingsFragment.kt
 @@ -0,0 +1,28 @@
@@ -1148,7 +1163,7 @@ index 0000000000000000000000000000000000000000..d3192c9c341655ed59aab5e5b2323121
 +    }
 +
 +    private companion object {
-+        const val BOOX_REVISION = 8
++        const val BOOX_REVISION = 9
 +    }
 +}
 diff --git a/AnkiDroid/src/main/java/com/ichi2/anki/preferences/HeaderFragment.kt b/AnkiDroid/src/main/java/com/ichi2/anki/preferences/HeaderFragment.kt
@@ -2373,14 +2388,16 @@ index 0000000000000000000000000000000000000000..84572948c347fc3376d9e8811cafb48a
 +}
 diff --git a/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkToolbarTest.kt b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkToolbarTest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..7e00bea1bf97f209e78a2cba7b651021107a0461
+index 0000000000000000000000000000000000000000..bc633b32b26e8df2b44e803a8873ed783546aaeb
 --- /dev/null
 +++ b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkToolbarTest.kt
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,185 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package com.ichi2.anki
 +
++import android.app.Activity
 +import android.content.Context
++import android.content.DialogInterface
 +import android.graphics.Canvas
 +import android.graphics.Color
 +import android.view.ContextThemeWrapper
@@ -2398,6 +2415,7 @@ index 0000000000000000000000000000000000000000..7e00bea1bf97f209e78a2cba7b651021
 +import com.ichi2.themes.Themes
 +import org.junit.Test
 +import org.junit.runner.RunWith
++import org.robolectric.Robolectric
 +import org.robolectric.annotation.GraphicsMode
 +import kotlin.test.assertEquals
 +import kotlin.test.assertTrue
@@ -2405,6 +2423,47 @@ index 0000000000000000000000000000000000000000..7e00bea1bf97f209e78a2cba7b651021
 +@RunWith(AndroidJUnit4::class)
 +@GraphicsMode(GraphicsMode.Mode.NATIVE)
 +class BooxInkToolbarTest {
++    @Test
++    @Suppress("DEPRECATION")
++    fun syncCancelHasBlackTextOnWhiteAndStillCancels() {
++        val previous = Themes.currentTheme
++        try {
++            Themes.currentTheme = DayTheme.EINK
++            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
++                val activity = controller.get()
++                activity.setTheme(R.style.Theme_Light_Eink)
++                val dialog = android.app.ProgressDialog(activity, R.style.AppCompatProgressDialogStyle)
++                var cancelled = false
++                dialog.setButton(DialogInterface.BUTTON_NEGATIVE, activity.getString(R.string.dialog_cancel)) { _, _ -> cancelled = true }
++                dialog.show()
++                try {
++                    val button = dialog.getButton(DialogInterface.BUTTON_NEGATIVE)
++                    val surface = createBitmap(320, 96)
++                    button.measure(
++                        View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
++                        View.MeasureSpec.makeMeasureSpec(96, View.MeasureSpec.EXACTLY),
++                    )
++                    button.layout(0, 0, 320, 96)
++                    button.applyInkActionButton()
++                    for (pressed in listOf(false, true)) {
++                        button.isPressed = pressed
++                        button.draw(Canvas(surface))
++                        assertEquals(Color.WHITE, surface.getPixel(34, 48))
++                        assertEquals(Color.BLACK, button.currentTextColor)
++                        assertTrue((15..80).any { y -> (50..270).any { x -> surface.getPixel(x, y) == Color.BLACK } })
++                    }
++                    button.performClick()
++                    org.robolectric.shadows.ShadowLooper.idleMainLooper()
++                    assertTrue(cancelled)
++                } finally {
++                    dialog.dismiss()
++                }
++            }
++        } finally {
++            Themes.currentTheme = previous
++        }
++    }
++
 +    @Test
 +    fun homeActionsHaveWhiteFillAndBlackOutlines() {
 +        val previous = Themes.currentTheme
@@ -2416,7 +2475,7 @@ index 0000000000000000000000000000000000000000..7e00bea1bf97f209e78a2cba7b651021
 +                    .from(context)
 +                    .inflate(R.layout.fragment_study_options, FrameLayout(context), false)
 +                    .findViewById<MaterialButton>(R.id.studyoptions_start)
-+            study.applyInkStudyButton()
++            study.applyInkActionButton()
 +            val surface = createBitmap(400, 96)
 +            study.measure(
 +                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
