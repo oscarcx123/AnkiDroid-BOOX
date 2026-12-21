@@ -2388,10 +2388,10 @@ index 0000000000000000000000000000000000000000..84572948c347fc3376d9e8811cafb48a
 +}
 diff --git a/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkToolbarTest.kt b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkToolbarTest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..bc633b32b26e8df2b44e803a8873ed783546aaeb
+index 0000000000000000000000000000000000000000..733850c9604ea628bcc982a7cd0393b46742640a
 --- /dev/null
 +++ b/AnkiDroid/src/test/java/com/ichi2/anki/BooxInkToolbarTest.kt
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,186 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package com.ichi2.anki
 +
@@ -2453,7 +2453,8 @@ index 0000000000000000000000000000000000000000..bc633b32b26e8df2b44e803a8873ed78
 +                        assertTrue((15..80).any { y -> (50..270).any { x -> surface.getPixel(x, y) == Color.BLACK } })
 +                    }
 +                    button.performClick()
-+                    org.robolectric.shadows.ShadowLooper.idleMainLooper()
++                    org.robolectric.shadows.ShadowLooper
++                        .idleMainLooper()
 +                    assertTrue(cancelled)
 +                } finally {
 +                    dialog.dismiss()

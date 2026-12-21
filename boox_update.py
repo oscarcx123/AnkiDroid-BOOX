@@ -25,8 +25,8 @@ def version(tag):
 
 BASE = "v2.25.3"
 PATCH = ROOT / "patches" / "AnkiDroid-BOOX-2.25.3-R9.patch"
-DIGEST = "2e6774da205f434bf0dbac22a79f1a3ca46d7ac639ae741b688935a9389e9f83"
-R9_TREE = "d7aabb020c44fcd2ab1bfd7605ff3812552017ce"
+DIGEST = "7f1b5567722cc1c3a4a3290f3acc92851d3ba0801c606c324e329e2d00e6ebd5"
+R9_TREE = "469e4e3bc07c79266c9e7d2d4c22697cb657458e"
 
 
 def apply_patch(target, dest=None):
