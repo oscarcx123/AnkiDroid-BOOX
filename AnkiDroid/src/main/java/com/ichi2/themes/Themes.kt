@@ -33,7 +33,7 @@ object Themes {
     const val ALPHA_ICON_ENABLED_LIGHT = 255 // 100%
     const val ALPHA_ICON_DISABLED_LIGHT = 76 // 31%
 
-    var currentTheme: Theme = DayTheme.LIGHT
+    var currentTheme: Theme = DayTheme.EINK
     val isNightTheme: Boolean get() = currentTheme is NightTheme
 
     fun setTheme(context: Context) {

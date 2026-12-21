@@ -132,6 +132,7 @@ import com.ichi2.anki.snackbar.showSnackbar
 import com.ichi2.anki.startup.ensureStorageIsReady
 import com.ichi2.anki.ui.internationalization.sentenceCase
 import com.ichi2.anki.ui.windows.reviewer.ReviewerFragment
+import com.ichi2.anki.ui.windows.reviewer.whiteboard.WhiteboardRepository
 import com.ichi2.anki.utils.ext.cardStatsNoCardClean
 import com.ichi2.anki.utils.ext.flag
 import com.ichi2.anki.utils.ext.getLongOrNull
@@ -256,6 +257,9 @@ open class Reviewer :
         textBarLearn = findViewById(R.id.learn_number)
         textBarReview = findViewById(R.id.review_number)
         toolbar = findViewById(R.id.toolbar)
+        if (currentTheme == DayTheme.EINK) {
+            toolbar.setBackgroundResource(R.drawable.boox_ink_toolbar)
+        }
         micToolBarLayer = findViewById(R.id.mic_tool_bar_layer)
         processor = BindingMap(sharedPrefs(), ViewerCommand.entries, this)
         setupEdgeToEdge()
@@ -279,6 +283,10 @@ open class Reviewer :
             else -> launchCatchingTask { answerTimer.resume() }
         }
         super.onResume()
+        whiteboard?.let {
+            syncStylusMode(it)
+            invalidateOptionsMenu()
+        }
         if (typeAnswer?.autoFocusEditText() == true) {
             answerField?.focusWithKeyboard()
         }
@@ -502,6 +510,7 @@ open class Reviewer :
         }
         findViewById<View>(R.id.top_bar).also { topBar ->
             // in BUTTONS_ONLY, the counts bar sits at the top of the window
+            if (Themes.currentTheme == DayTheme.EINK) topBar.setBackgroundResource(R.drawable.boox_counts_bar)
             val baseTopPadding = topBar.paddingTop
             // top padding is added to stop the counts appearing inside rounded corners
             // TODO: left padding could be used; but this screen is deprecated
@@ -732,8 +741,6 @@ open class Reviewer :
             val whiteboardVisibility = MetaDB.getWhiteboardVisibility(this, parentDid)
             setWhiteboardEnabledState(true)
             setWhiteboardVisibility(whiteboardVisibility)
-            toggleStylus = MetaDB.getWhiteboardStylusState(this, parentDid)
-            whiteboard!!.toggleStylus = toggleStylus
         }
 
         val isMicToolbarEnabled = MetaDB.getMicToolbarState(this, parentDid)
@@ -860,7 +867,11 @@ open class Reviewer :
                 Timber.i("Reviewer:: Stylus set to %b", !toggleStylus)
                 toggleStylus = !toggleStylus
                 whiteboard!!.toggleStylus = toggleStylus
-                MetaDB.storeWhiteboardStylusState(this, parentDid, toggleStylus)
+                if (BooxDisplay.supported) {
+                    WhiteboardRepository(sharedPrefs()).stylusOnlyMode = toggleStylus
+                } else {
+                    MetaDB.storeWhiteboardStylusState(this, parentDid, toggleStylus)
+                }
                 refreshActionBar()
             }
             R.id.action_toggle_whiteboard -> {
@@ -1299,9 +1310,8 @@ open class Reviewer :
             toggleWhiteboardIcon.setTitle(R.string.disable_whiteboard)
             // Always allow "Disable Whiteboard", even if "Enable Whiteboard" is disabled
             toggleWhiteboardIcon.isVisible = true
-            if (!actionButtons.status.toggleStylusIsDisabled()) {
-                toggleStylusIcon.isVisible = true
-            }
+            toggleStylusIcon.isVisible =
+                WhiteboardRepository(sharedPrefs()).stylusModeAvailable && !actionButtons.status.toggleStylusIsDisabled()
             if (!actionButtons.status.hideWhiteboardIsDisabled()) {
                 hideWhiteboardIcon.isVisible = true
             }
@@ -1314,10 +1324,10 @@ open class Reviewer :
             if (!actionButtons.status.whiteboardPenColorIsDisabled()) {
                 changePenColorIcon.isVisible = true
             }
-            val whiteboardIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_gesture_white)!!.mutate()
+            val whiteboardIcon = ContextCompat.getDrawable(this, R.drawable.ic_gesture_white)!!.mutate()
             val stylusIcon = ContextCompat.getDrawable(this, R.drawable.ic_gesture_stylus)!!.mutate()
-            val whiteboardColorPaletteIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_color_lens_white_24dp)!!.mutate()
-            val eraserIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_eraser)!!.mutate()
+            val whiteboardColorPaletteIcon = ContextCompat.getDrawable(this, R.drawable.ic_color_lens_white_24dp)!!.mutate()
+            val eraserIcon = ContextCompat.getDrawable(this, R.drawable.ic_eraser)!!.mutate()
             if (showWhiteboard) {
                 // "hide whiteboard" icon
                 whiteboardIcon.alpha = Themes.ALPHA_ICON_ENABLED_LIGHT
@@ -1544,14 +1554,19 @@ open class Reviewer :
     }
 
     override fun fillFlashcard() {
+        whiteboard?.boox?.pauseForCard()
         super.fillFlashcard()
         if (!isDisplayingAnswer && showWhiteboard && whiteboard != null) {
             whiteboard!!.clear()
         }
     }
 
+    private val booxRefresh = BooxRefresh()
+
     override fun onPageFinished(view: WebView) {
         super.onPageFinished(view)
+        booxRefresh.onRendered(view, displayAnswer)
+        whiteboard?.boox?.cardReady(view)
         onFlagChanged()
         onMarkChanged()
         if (!displayAnswer) {
@@ -1991,11 +2006,24 @@ open class Reviewer :
         return ByteArray(0)
     }
 
+    private fun syncStylusMode(board: Whiteboard) {
+        val prefs = WhiteboardRepository(sharedPrefs())
+        toggleStylus =
+            when {
+                !prefs.stylusModeAvailable -> false
+                BooxDisplay.supported -> prefs.stylusOnlyMode
+                else -> MetaDB.getWhiteboardStylusState(this, parentDid)
+            }
+        board.toggleStylus = toggleStylus
+    }
+
     private fun createWhiteboard() {
         val whiteboard =
             createInstance(this, true, this).also { whiteboard ->
                 this.whiteboard = whiteboard
             }
+
+        syncStylusMode(whiteboard)
 
         // We use the pen color of the selected deck at the time the whiteboard is enabled.
         // This is how all other whiteboard settings are

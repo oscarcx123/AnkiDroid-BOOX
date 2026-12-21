@@ -366,8 +366,8 @@ open class PrefsRepository(
 
     //region Appearance
 
-    var appTheme: AppTheme by enumPref(R.string.app_theme_key, AppTheme.FOLLOW_SYSTEM)
-    var dayTheme: DayTheme by enumPref(R.string.day_theme_key, DayTheme.LIGHT)
+    var appTheme: AppTheme by enumPref(R.string.app_theme_key, AppTheme.DAY)
+    var dayTheme: DayTheme by enumPref(R.string.day_theme_key, DayTheme.EINK)
     var nightTheme: NightTheme by enumPref(R.string.night_theme_key, NightTheme.BLACK)
 
     //endregion
@@ -387,7 +387,7 @@ open class PrefsRepository(
 
     val answerButtonsSize: Int by intPref(R.string.answer_button_size_preference, 100)
     val cardZoom: Int by intPref(R.string.card_zoom_preference, 100)
-    override val removeAppAnimations by booleanPref(R.string.safe_display_key, defaultValue = false)
+    override val removeAppAnimations by booleanPref(R.string.safe_display_key, defaultValue = true)
 
     // **************************************** Advanced **************************************** //
 

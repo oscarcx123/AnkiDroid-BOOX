@@ -6,18 +6,22 @@ package com.ichi2.anki
 import android.animation.Animator
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
+import androidx.annotation.AttrRes
 import androidx.annotation.VisibleForTesting
 import com.google.android.material.color.MaterialColors
 import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.common.android.animationEnabled
 import com.ichi2.anki.databinding.ActivityHomescreenBinding
 import com.ichi2.anki.databinding.IncludeFloatingAddButtonBinding
+import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.ui.DoubleTapListener
 import com.ichi2.anki.ui.internationalization.sentenceCase
+import com.ichi2.themes.Themes
 import timber.log.Timber
 
 class DeckPickerFloatingActionMenu(
@@ -33,8 +37,12 @@ class DeckPickerFloatingActionMenu(
     private val studyOptionsFrame: View? = homescreenBinding.studyoptionsFrame
 
     // Colors values obtained from attributes
-    private val fabNormalColor = MaterialColors.getColor(binding.fabMain, R.attr.fab_normal)
-    private val fabPressedColor = MaterialColors.getColor(binding.fabMain, R.attr.fab_pressed)
+    private val fabNormalColor = fabColor(R.attr.fab_normal)
+    private val fabPressedColor = fabColor(R.attr.fab_pressed)
+
+    private fun fabColor(
+        @AttrRes attr: Int,
+    ): Int = if (Themes.currentTheme == DayTheme.EINK) Color.WHITE else MaterialColors.getColor(binding.fabMain, attr)
 
     // Add Note Drawable Icon
     private val addNoteIcon: Int = R.drawable.ic_add_note
@@ -285,6 +293,7 @@ class DeckPickerFloatingActionMenu(
         }
 
     init {
+        binding.fabMain.applyInkOutline()
         binding.fabMain.isExtended = false
         binding.fabMain.setOnTouchListener(
             object : DoubleTapListener(context) {

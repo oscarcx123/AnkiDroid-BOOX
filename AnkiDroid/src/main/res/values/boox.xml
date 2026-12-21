@@ -1,0 +1,25 @@
+<resources>
+    <string name="boox_version">Version %1$s R%2$d</string>
+    <string name="pref_cat_boox">BOOX settings</string>
+    <string name="boox_pen_title">Low-latency handwriting</string>
+    <string name="boox_pen_summary">Accelerate stylus-only mode. Turn stylus mode off to write with a finger or pen using Android input.</string>
+    <string name="boox_debug_title">Debug</string>
+    <string name="boox_debug_summary">Show BOOX pen SDK and fallback messages.</string>
+    <string name="boox_refresh_title">Card refresh</string>
+    <string-array name="boox_refresh_labels">
+        <item>System refresh only</item>
+        <item>Partial refresh only</item>
+        <item>Full refresh on every question</item>
+        <item>Full refresh every 3 questions</item>
+        <item>Full refresh every 6 questions</item>
+        <item>Full refresh every 12 questions</item>
+    </string-array>
+    <string name="pref_boox_screen_key" translatable="false">booxScreen</string>
+    <string-array name="boox_summary_entries" translatable="false">
+        <item>@string/boox_pen_title</item>
+        <item>@string/boox_refresh_title</item>
+    </string-array>
+    <string-array name="boox_refresh_values" translatable="false">
+        <item>-1</item><item>0</item><item>1</item><item>3</item><item>6</item><item>12</item>
+    </string-array>
+</resources>

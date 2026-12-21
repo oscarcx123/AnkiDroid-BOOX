@@ -12,6 +12,8 @@ import androidx.core.view.isVisible
 import anki.scheduler.CardAnswer.Rating
 import com.ichi2.anki.AbstractFlashcardViewer
 import com.ichi2.anki.common.utils.annotation.KotlinCleanup
+import com.ichi2.anki.settings.enums.DayTheme
+import com.ichi2.themes.Themes
 
 /**
  * The UI of an ease button
@@ -26,6 +28,8 @@ class EaseButton(
     private val easeTextView: TextView,
     private val easeTimeView: TextView,
 ) {
+    private var label = easeTextView.text
+
     var height: Int
         get() = layout.layoutParams.height
         set(value) {
@@ -57,6 +61,13 @@ class EaseButton(
 
     fun setColor(color: Int) {
         layout.setBackgroundResource(color)
+        if (Themes.currentTheme == DayTheme.EINK) {
+            easeTextView.text = "${rating.number + 1}  $label"
+            easeTextView.paint.isFakeBoldText = true
+            val ink = android.graphics.Color.BLACK
+            easeTextView.setTextColor(ink)
+            easeTimeView.setTextColor(ink)
+        }
     }
 
     fun setListeners(easeHandler: AbstractFlashcardViewer.SelectEaseHandler) {
@@ -126,9 +137,10 @@ class EaseButton(
         @StringRes easeStringRes: Int,
     ) {
         layout.visibility = View.VISIBLE
-        layout.setBackgroundResource(backgroundColor)
-        easeTextView.setText(easeStringRes)
+        label = layout.context.getString(easeStringRes)
+        easeTextView.text = label
         easeTextView.setTextColor(textColor)
         easeTimeView.setTextColor(textColor)
+        setColor(backgroundColor)
     }
 }

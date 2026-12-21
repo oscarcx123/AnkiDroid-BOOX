@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.graphics.createBitmap
+import com.ichi2.anki.BooxInk
 import com.ichi2.anki.R
 import com.ichi2.anki.ui.windows.reviewer.whiteboard.SmoothPath.Companion.drawPath
 import timber.log.Timber
@@ -32,7 +33,11 @@ class WhiteboardView : View {
     var onEraseGestureEnd: (() -> Unit)? = null
     var isEraserActive: Boolean = false
     var eraserMode: EraserMode = EraserMode.INK
-    var isStylusOnlyMode: Boolean = false
+    var isStylusOnlyMode: Boolean
+        get() = boox.stylusOnly
+        set(value) {
+            boox.stylusOnly = value
+        }
 
     private val currentPath = SmoothPath()
     private val currentPaint =
@@ -46,6 +51,10 @@ class WhiteboardView : View {
     private val eraserPreviewPaint =
         Paint(currentPaint).apply {
             color = context.getColor(R.color.whiteboard_eraser)
+        }
+    internal val boox =
+        BooxInk(this, { if (isEraserActive) null else currentPaint }, R.id.whiteboard_toolbar) {
+            onNewPath?.invoke(it)
         }
     private var history: List<DrawingAction> = emptyList()
     private lateinit var bufferCanvas: Canvas
@@ -111,16 +120,13 @@ class WhiteboardView : View {
      * Ignores finger input if stylus-only mode is enabled.
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (boox.blocksFinger(event) || boox.consumes(event)) return true
         if (event.pointerCount >= 2) {
             isDrawing = false
             currentPath.reset()
             invalidate()
 
             return multiTouchDetector.onTouchEvent(event)
-        }
-
-        if (isStylusOnlyMode && event.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) {
-            return false
         }
 
         val touchX = event.x

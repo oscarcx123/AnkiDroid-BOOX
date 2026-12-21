@@ -530,6 +530,9 @@ open class DeckPicker :
             }
         }
         enableToolbar()
+        if (Themes.currentTheme == DayTheme.EINK) {
+            findViewById<Toolbar>(R.id.toolbar).setBackgroundResource(R.drawable.boox_ink_toolbar)
+        }
         // TODO This method is run on every activity recreation, which can happen often.
         //  It seems that the original idea was for this to only run once, on app start.
         //  This method triggers backups, sync, and may re-show dialogs

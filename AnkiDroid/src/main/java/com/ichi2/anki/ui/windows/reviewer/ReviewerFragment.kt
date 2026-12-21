@@ -38,6 +38,7 @@ import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import anki.scheduler.CardAnswer.Rating
+import com.ichi2.anki.BooxRefresh
 import com.ichi2.anki.CollectionManager
 import com.ichi2.anki.DispatchKeyEventListener
 import com.ichi2.anki.Flag
@@ -65,6 +66,7 @@ import com.ichi2.anki.scheduling.ForgetCardsDialog
 import com.ichi2.anki.scheduling.SetDueDateDialog
 import com.ichi2.anki.scheduling.registerOnForgetHandler
 import com.ichi2.anki.settings.Prefs
+import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.settings.enums.FrameStyle
 import com.ichi2.anki.settings.enums.HideSystemBars
 import com.ichi2.anki.settings.enums.ToolbarPosition
@@ -484,7 +486,11 @@ class ReviewerFragment :
 
     private fun setupToolbarPosition() {
         when (Prefs.toolbarPosition) {
-            ToolbarPosition.TOP -> return
+            ToolbarPosition.TOP -> {
+                if (Themes.currentTheme == DayTheme.EINK) {
+                    binding.toolsLayout.setBackgroundResource(R.drawable.boox_ink_toolbar)
+                }
+            }
             ToolbarPosition.NONE -> binding.toolsLayout.isVisible = false
             ToolbarPosition.BOTTOM -> {
                 binding.mainLayout.removeView(binding.toolsLayout)
@@ -674,6 +680,21 @@ class ReviewerFragment :
 
     override fun onCreateWebChromeClient(): CardViewerWebChromeClient = ReviewerWebChromeClient()
 
+    override fun evaluateCardScript(script: String) {
+        val ink = whiteboardFragment?.booxInk
+        if (ink == null || !ink.stylusOnly || !(script.startsWith("_showQuestion(") || script.startsWith("_showAnswer("))) {
+            super.evaluateCardScript(script)
+            return
+        }
+        ink.pauseForCard()
+        val epoch = ink.refreshEpoch
+        webViewLayout.evaluateForVisualUpdate(script) {
+            if (ink.refreshEpoch == epoch) ink.cardReady(it)
+        }
+    }
+
+    private val booxRefresh = BooxRefresh()
+
     private inner class ReviewerWebViewClient(
         savedInstanceState: Bundle?,
     ) : CardViewerWebViewClient(savedInstanceState) {
@@ -766,6 +787,7 @@ class ReviewerFragment :
                 val script = """document.body.style.zoom = `$scale`;"""
                 view?.evaluateJavascript(script, null)
             }
+            if (view != null) booxRefresh.onRendered(view, viewModel.showingAnswer.value)
         }
     }
 

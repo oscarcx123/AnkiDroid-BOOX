@@ -13,7 +13,6 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +35,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import anki.collection.OpChanges
+import com.google.android.material.button.MaterialButton
 import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.backend.stripHTMLScriptAndStyleTags
 import com.ichi2.anki.common.crashreporting.CrashReportService
@@ -71,7 +71,7 @@ class StudyOptionsFragment :
     internal val viewModel: StudyOptionsViewModel by viewModels()
 
     private lateinit var deckInfoLayout: Group
-    private lateinit var buttonStart: Button
+    private lateinit var buttonStart: MaterialButton
     private lateinit var textDeckName: TextView
     private lateinit var textDeckDescription: TextView
     private lateinit var buryInfoLabel: TextView
@@ -195,7 +195,8 @@ class StudyOptionsFragment :
         studyOptionsView.findViewById<TextView>(R.id.studyoptions_review_count_label).text = TR.studyingToReview()
         reviewBuryText = studyOptionsView.findViewById(R.id.studyoptions_review_bury)
         buttonStart =
-            studyOptionsView.findViewById<Button>(R.id.studyoptions_start).apply {
+            studyOptionsView.findViewById<MaterialButton>(R.id.studyoptions_start).apply {
+                applyInkActionButton()
                 setOnClickListener(buttonClickListener)
             }
         totalNewCardsCount = studyOptionsView.findViewById(R.id.studyoptions_total_new_count)

@@ -170,7 +170,8 @@ android {
         named('debug') {
             versionNameSuffix "-debug"
             debuggable true
-            applicationIdSuffix ".debug"
+            applicationIdSuffix ".boox"
+            resValue "string", "app_name", "AnkiDroid BOOX"
             splits.abi.universalApk = true // Build universal APK for debug always
             // Check Crash Reports page on developer wiki for info on ACRA testing
             // buildConfigField "String", "ACRA_URL", '"https://918f7f55-f238-436c-b34f-c8b5f1331fe5-bluemix.cloudant.com/acra-ankidroid/_design/acra-storage/_update/report"'
@@ -845,4 +846,14 @@ dependencies {
     testFixturesCompileOnly platform(libs.androidx.compose.bom)
     testFixturesCompileOnly libs.androidx.compose.runtime
 
+}
+
+android.sourceSets.main.jniLibs.srcDir(rootProject.file("boox/jni"))
+dependencies {
+    implementation fileTree(dir: rootProject.file("boox"), include: ["*.jar"])
+    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:4.3"
+    implementation "org.greenrobot:eventbus:3.3.1"
+    implementation "io.reactivex.rxjava2:rxandroid:2.1.1"
+    implementation "io.reactivex.rxjava2:rxjava:2.2.21"
+    implementation "com.alibaba.fastjson2:fastjson2:2.0.48.android8"
 }

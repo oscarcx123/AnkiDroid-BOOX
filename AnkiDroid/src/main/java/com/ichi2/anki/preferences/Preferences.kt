@@ -9,6 +9,7 @@ package com.ichi2.anki.preferences
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import androidx.activity.OnBackPressedCallback
@@ -39,7 +40,9 @@ import com.ichi2.anki.common.annotations.LegacyNotifications
 import com.ichi2.anki.common.utils.android.getResFromAttr
 import com.ichi2.anki.preferences.HeaderFragment.Companion.getHeaderKeyForFragment
 import com.ichi2.anki.reviewreminders.ScheduleRemindersFragment
+import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.utils.isWindowCompact
+import com.ichi2.themes.Themes
 import com.ichi2.utils.FragmentFactoryUtils
 import timber.log.Timber
 import kotlin.reflect.KClass
@@ -80,6 +83,9 @@ class PreferencesFragment :
             loadInitialSubscreen()
         }
 
+        if (Themes.currentTheme == DayTheme.EINK) {
+            view.findViewById<View>(R.id.divider)?.setBackgroundColor(Color.BLACK)
+        }
         setupBigScreenLayout()
     }
 
@@ -249,6 +255,7 @@ class PreferencesActivity :
                     savedInstanceState: Bundle?,
                 ) {
                     if (f !is SearchPreferenceFragment) return
+                    v.applyBooxSearchOutline()
                     val recyclerView = v.findViewById<RecyclerView>(com.bytehamster.lib.preferencesearch.R.id.list)
                     ViewCompat.setOnApplyWindowInsetsListener(recyclerView) { view, insets ->
                         val bars =
@@ -261,7 +268,7 @@ class PreferencesActivity :
                     }
                 }
             },
-            false,
+            true,
         )
     }
 
@@ -307,6 +314,7 @@ fun getFragmentFromXmlRes(
     when (screen) {
         R.xml.preferences_general -> GeneralSettingsFragment()
         R.xml.preferences_reviewing -> ReviewingSettingsFragment()
+        R.xml.preferences_boox -> BooxSettingsFragment()
         R.xml.preferences_sync -> SyncSettingsFragment()
         R.xml.preferences_backup_limits -> BackupLimitsSettingsFragment()
         R.xml.preferences_custom_sync_server -> CustomSyncServerSettingsFragment()

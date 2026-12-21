@@ -1,120 +1,36 @@
-<p align="center">
-<img alt="" src="docs/graphics/logos/banner_readme.png"/>
-</p>
+# AnkiDroid BOOX
 
-<a href="https://github.com/ankidroid/Anki-Android/releases"><img src="https://img.shields.io/github/v/release/ankidroid/Anki-Android" alt="release"/></a>
-<a href="https://github.com/ankidroid/Anki-Android/actions"><img src="https://img.shields.io/github/checks-status/ankidroid/Anki-Android/main?label=build" alt="build"/></a>
-<a href="https://opencollective.com/ankidroid"><img src="https://img.shields.io/opencollective/all/ankidroid" alt="Open Collective backers and sponsors"/></a>
-<a href="https://github.com/ankidroid/Anki-Android/issues"><img src="https://img.shields.io/github/commit-activity/m/ankidroid/Anki-Android" alt="commit-activity"/></a>
-<a href="https://github.com/ankidroid/Anki-Android/network/members"><img src="https://img.shields.io/github/forks/ankidroid/Anki-Android" alt="forks"/></a>
-<a href="https://github.com/ankidroid/Anki-Android/stargazers"><img src="https://img.shields.io/github/stars/ankidroid/Anki-Android" alt="stars"/></a>
-<a href="https://crowdin.com/project/ankidroid"><img src="https://badges.crowdin.net/ankidroid/localized.svg"></img></a>
-<a href="https://github.com/ankidroid/Anki-Android/graphs/contributors"><img src="https://img.shields.io/github/contributors/ankidroid/Anki-Android" alt="contributors"/></a>
-<a href="https://discord.gg/qjzcRTx"><img src="https://img.shields.io/discord/368267295601983490"></img></a>
-<a href="https://github.com/ankidroid/Anki-Android/blob/main/COPYING"><img src="https://img.shields.io/github/license/ankidroid/Anki-Android" alt="license"/></a>
+An independent E Ink fork of [AnkiDroid](https://github.com/ankidroid/Anki-Android), the open-source spaced repetition flashcard app for Android. It is designed for reviewing cards and writing answers with a stylus on BOOX devices.
 
-# AnkiDroid
-A semi-official port of the open source [Anki](https://apps.ankiweb.net/index.html) spaced repetition flashcard system to Android. Memorize anything with AnkiDroid!
+## Features
 
-<img src="docs/graphics/logos/ankidroid_logo.png" align="right" width="40%" height="100%"></img>
+- **Low-latency handwriting.** Both reviewer whiteboards use the ONYX pen SDK for live ink. Completed strokes go into AnkiDroid’s undo history. Stylus-only mode defaults to on for BOOX. Turn it off to use standard Android input for both pen and finger. Disabling low-latency handwriting hides the stylus-only menu and restores standard input. Enable Debug in BOOX settings to see SDK and fallback messages. Tested with the stock stylus on a BOOX Note X3S.
+- **Monochrome launcher icon.** The original AnkiDroid card, text lines and five-point star are redrawn in black on white for E Ink.
+- **High-contrast interface.** The default daytime theme uses black text and outlines on white, with darker secondary labels and counts. Card templates keep their own styling.
+- **Monochrome rating buttons.** Numbered labels distinguish the four ratings without color. All four ratings use black text and a black outline on white. Review intervals remain visible when enabled.
+- **Reduced motion.** App animations are off by default. The launcher uses a plain white background without the large AnkiDroid logo.
+- **Refresh control.** Both reviewers use system refresh by default. Open Settings → BOOX settings to configure handwriting, partial updates or periodic full refreshes.
+- **Side-by-side use.** The BOOX build has a separate application ID. Where both apps can access the same shared collection directory, close one before opening the other. Existing collection locks remain in place.
 
-### Features
+[中文使用与维护说明](BOOX.md) · [Stable upgrade builds](https://github.com/oscarcx123/AnkiDroid-BOOX/actions/workflows/boox-stable.yml)
 
-<div style="display:flex;">
- 
-- Night mode
-- Whiteboard 
-- Progress widget
-- Detailed statistics
-- Syncing with AnkiWeb
-- Write answers (optional)
-- Text-to-speech integration
-- More than 10,000 premade decks
-- Spaced repetition (AI-optimized [FSRS algorithm](https://github.com/open-spaced-repetition))
-- Supported contents: text, images, sounds, MathJax
-- Add cards by intent from other applications like dictionaries
+## License
 
-</div>
+The upstream licensing remains in place.
 
-Install
----------
-<div style="display:flex;">
+- [GNU GPL v3](COPYING) for AnkiDroid. Fork changes are licensed under [GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt).
+- [GNU AGPL v3](https://github.com/ankitects/anki/blob/main/LICENSE) for parts of the Anki backend.
+- [GNU LGPL v3](api/COPYING.LESSER) for the AnkiDroid API.
 
-<a href="https://play.google.com/store/apps/details?id=com.ichi2.anki&utm_source=global_co&utm_medium=prtnr&utm_content=Mar2515&utm_campaign=PartBadge&pcampaignid=MKT-Other-global-all-co-prtnr-py-PartBadge-Mar2515-1">
-    <img alt="Get it on Google Play" height="80"
-        src="docs/graphics/logos/google-badge.png" /></a>
+### Additional BOOX dependencies
 
-<a href="https://f-droid.org/repository/browse/?fdid=com.ichi2.anki">
-    <img alt="Get it on F-Droid" height="80"
-        src="docs/graphics/logos/f-droid-badge.png"></a>
+The [ONYX Android SDK](https://github.com/onyx-intl/OnyxAndroidDemo) provides pen input and E Ink refresh control. The [build script](prepare_boox.py) downloads pinned artifacts from the vendor. The SDK binaries are not checked into this repository.
 
-<a href="http://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/ankidroid/Anki-Android">
-    <img alt="Get it on Obtainium" height="80"
-        src="https://github.com/user-attachments/assets/713d71c5-3dec-4ec4-a3f2-8d28d025a9c6"/></a>
+| Component | License declared by the publisher |
+| --- | --- |
+| ONYX [pen 1.5.4.4](https://repo.boox.com/repository/maven-public/com/onyx/android/sdk/onyxsdk-pen/1.5.4.4/onyxsdk-pen-1.5.4.4.pom), device 1.3.5.3, base 1.8.5.5, baselite 1.1.1.3, geometry 1.1.3.4, penbrush 1.1.1.2 | [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) in each Maven POM |
+| ONYX [pennative 1.0.5](https://repo.boox.com/repository/maven-public/com/onyx/android/sdk/onyxsdk-pennative/1.0.5/onyxsdk-pennative-1.0.5.pom) | No license declared in the POM or bundled license file found in the AAR |
+| [AndroidHiddenApiBypass](https://github.com/LSPosed/AndroidHiddenApiBypass) 4.3, EventBus 3.3.1, RxAndroid 2.1.1, RxJava 2.2.21, Fastjson2 2.0.48.android8 | [Apache-2.0](LICENSES/Apache-2.0.txt) |
+| Reactive Streams 1.0.3 | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
-</div>
-
-Signing certificate fingerprint to [verify](https://developer.android.com/studio/command-line/apksigner#usage-verify) the APK:
-```
-SHA-256: 2071534f0f4b5e54ae952dd275d70da6e3459ee69909d2ab1b4843c4c5b21a45 
-SHA-1: f24e06a3657b190a12671100402df32d7b9b3d36
-```
-
-Wiki
-----
-View [Wiki](https://github.com/ankidroid/Anki-Android/wiki)
-
-Help
-----
-Check the [user manual](https://docs.ankidroid.org/) and the wiki for usage instructions. See the [help page](https://docs.ankidroid.org/help.html) 
-for how to submit a bug report or contact a project member, etc.
-
-Contribute
-----------
-You can contribute to AnkiDroid by beta testing, translating, or submitting code. 
-See the [contribution wiki page](https://github.com/ankidroid/Anki-Android/wiki/Contributing) for more info.
-
-Join Us On
-----------
-
-<a href="https://discord.gg/qjzcRTx"><img src="docs/graphics/logos/discord_logo_color.svg" height="46px"/></a>
-<a href="https://www.reddit.com/r/Anki"><img src="docs/graphics/logos/reddit_logo_color.png" height="50px"/></a>
-<a href="https://www.facebook.com/AnkiDroid/"><img src="docs/graphics/logos/facebook_logo_color.png" height="50px"/></a>
-<a href="https://x.com/ankidroid"><img src="docs/graphics/logos/twitter_logo.png" height="50px"/></a>
-<a href="https://forums.ankiweb.net/"><img src="/docs/graphics/logos/anki_forums_logo.png" height="50px"/></a>
-
-## Credits
-<!--- Do not rename this section. AnkiDroid contains a deep link to the section
-header - see https://github.com/ankidroid/Anki-Android/pull/11803 --->
-
-### Code Contributors
-
-Thanks to these awesome code contributors who keep this project going
-
-<a href="https://github.com/ankidroid/Anki-Android/graphs/contributors"><img src="https://opencollective.com/ankidroid/contributors.svg?width=890&button=false" /></a>
-
-### [Sponsors](https://opencollective.com/ankidroid#sponsor)
-<a href="https://opencollective.com/ankidroid#sponsor" target="_blank">
-  <img alt="AnkiDroid Sponsors" src="https://opencollective.com/Ankidroid/sponsors.svg?width=890" />
-</a>
-
-### [Backers](https://opencollective.com/ankidroid#backer)
-
-A big thank you to each of our backers 🙏
-<a href="https://opencollective.com/Ankidroid#backers" target="_blank"><img width=110 src="https://opencollective.com/Ankidroid/backers/badge.svg?"></a>
-
-<p>Your generous donations mean the world to us, and we can't express our gratitude enough. Your support fuels our mission and helps us make a real difference</p>
-
-<a href="https://opencollective.com/Ankidroid/donate" target="_blank">
-  <img alt="Donate to AnkiDroid" src="https://opencollective.com/Ankidroid/donate/button@2x.png?color=blue" width=200 />
-</a>
-
-### [Translators](https://crowdin.com/project/ankidroid/activity-stream)
-
-Thanks to our 1400 translators, for allowing us to be available, partially or totally, in 99 languages as of July 2022.
-
-License
--------
-* [GPL-3.0 License](https://github.com/ankidroid/Anki-Android/blob/main/COPYING)
-* [AGPL-3.0 License](https://github.com/ankitects/anki/blob/main/LICENSE) for some part of the back-end
-* [LGPL-3.0 License](https://github.com/ankidroid/Anki-Android/blob/main/api/COPYING.LESSER) for the AnkiDroid API
+Before redistributing APKs, verify the terms for pennative and the packaged native libraries, including the C++ runtime, and supply the applicable notices and corresponding source. The other ONYX modules’ BSD declarations do not establish those rights.

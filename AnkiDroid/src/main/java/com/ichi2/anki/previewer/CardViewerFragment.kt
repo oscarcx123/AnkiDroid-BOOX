@@ -149,8 +149,12 @@ abstract class CardViewerFragment(
         setupWebView(savedInstanceState)
         setupErrorListeners()
         viewModel.eval.collectIn(lifecycleScope) { eval ->
-            webViewLayout.evaluateJavascript(eval)
+            evaluateCardScript(eval)
         }
+    }
+
+    protected open fun evaluateCardScript(script: String) {
+        webViewLayout.evaluateJavascript(script)
     }
 
     override fun onStart() {

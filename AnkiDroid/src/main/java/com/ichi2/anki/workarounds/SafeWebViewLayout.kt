@@ -80,6 +80,17 @@ open class SafeWebViewLayout :
     }
 
     @MainThread
+    internal fun evaluateForVisualUpdate(
+        script: String,
+        onEvaluated: (WebView) -> Unit,
+    ) {
+        val target = webView
+        evaluateJavascript(script) {
+            if (target === webView && target.isAttachedToWindow) onEvaluated(target)
+        }
+    }
+
+    @MainThread
     fun evaluateJavascript(
         script: String,
         resultCallback: ((String) -> Unit)? = null,

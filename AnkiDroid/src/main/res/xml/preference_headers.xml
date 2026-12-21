@@ -23,7 +23,7 @@
     android:title="@string/settings"
     tools:context=".preferences.HeaderFragment">
 
-    <com.bytehamster.lib.preferencesearch.SearchPreference
+    <com.ichi2.anki.preferences.BooxSearchPreference
         android:key="@string/search_preference_key"
         app:textNoResults="@string/pref_search_no_results"/>
 
@@ -52,6 +52,15 @@
         android:title="@string/pref_cat_reviewing"
         android:icon="@drawable/ic_flashcard_black"
         app:summaryEntries="@array/reviewing_summary_entries">
+    </com.ichi2.preferences.HeaderPreference>
+
+    <!-- Boox Preferences -->
+    <com.ichi2.preferences.HeaderPreference
+        android:fragment="com.ichi2.anki.preferences.BooxSettingsFragment"
+        android:key="@string/pref_boox_screen_key"
+        android:title="@string/pref_cat_boox"
+        android:icon="@drawable/ic_draw_filled"
+        app:summaryEntries="@array/boox_summary_entries">
     </com.ichi2.preferences.HeaderPreference>
 
     <!-- Sync Preferences -->

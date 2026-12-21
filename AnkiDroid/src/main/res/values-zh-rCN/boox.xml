@@ -1,0 +1,17 @@
+<resources>
+    <string name="boox_version">版本号 %1$s R%2$d</string>
+    <string name="pref_cat_boox">BOOX 设置</string>
+    <string name="boox_pen_title">低延迟手写</string>
+    <string name="boox_pen_summary">仅在触控笔模式下加速。关闭触控笔模式后，手指和笔均使用普通输入。</string>
+    <string name="boox_debug_title">调试（Debug）</string>
+    <string name="boox_debug_summary">显示 BOOX 手写加速开启或回退的提示。</string>
+    <string name="boox_refresh_title">翻卡刷新</string>
+    <string-array name="boox_refresh_labels">
+        <item>仅使用系统刷新</item>
+        <item>仅局部刷新</item>
+        <item>每张问题面全刷</item>
+        <item>每 3 张问题面全刷</item>
+        <item>每 6 张问题面全刷</item>
+        <item>每 12 张问题面全刷</item>
+    </string-array>
+</resources>
